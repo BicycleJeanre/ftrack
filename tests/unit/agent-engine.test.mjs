@@ -9,7 +9,7 @@ const lookup = readFileSync(new URL('../../assets/lookup-data.json', import.meta
 globalThis.fetch = async () => ({ text: async () => lookup });
 
 test('every allowlisted command resolves to an existing manager, never agent-supplied code', async () => {
-  const paths = { Scenario: 'managers/scenario-manager.js', Account: 'managers/account-manager.js',
+  const paths = { Notes: 'managers/scenario-note-manager.js', Scenario: 'managers/scenario-manager.js', Account: 'managers/account-manager.js',
     Occurrence: 'managers/occurrence-manager.js', Variant: 'managers/period-variant-manager.js',
     Statement: 'services/statement-service.js', Virtual: 'managers/virtual-budget-manager.js', Projection: '../domain/calculations/projection-engine.js' };
   for (const [manager, method] of Object.values(AGENT_COMMANDS)) {

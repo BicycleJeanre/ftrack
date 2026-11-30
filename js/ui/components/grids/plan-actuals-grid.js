@@ -2,6 +2,7 @@
 // Unified Budget workflow surface over resolved transaction occurrences and rules.
 
 import { resolveScenarioOccurrences } from '../../../domain/queries/resolve-scenario-occurrences.js';
+import { installFieldNotes } from '../widgets/field-notes.js';
 import { resolveVariantVirtualBudgets } from '../../../domain/queries/resolve-scenario-virtual-budgets.js';
 import { generatePeriods } from '../../../domain/calculations/period-utils.js';
 import {
@@ -1262,6 +1263,10 @@ function buildOccurrenceEditor({
     });
   });
 
+  if (occurrence?.occurrenceKey) installFieldNotes(form, { scenarioId, kind: 'occurrence', id: occurrence.occurrenceKey,
+    variantId: variantId || null, fields: { 'Primary account': 'primaryAccountId', 'Secondary account': 'secondaryAccountId',
+      Movement: 'transactionTypeId', Date: 'scheduledDate', 'Current plan': 'plannedAmount', Status: 'status',
+      'Actual amount': 'actualAmount', Repeat: 'recurrence', Description: 'description' } }).catch(error => notifyError(error.message));
   return form;
 }
 
@@ -2229,6 +2234,7 @@ async function renderOccurrenceDetailTable({
       onEdit: openEditor
     };
     const detailTable = await createGrid(grid, {
+      noteContext: { scenarioId: scenario.id, kind: 'occurrence', getId: row => row.occurrenceKey, variantId },
       data: detailRows,
       columns: createPlanActualsDetailColumns(),
       layout: 'fitDataStretch',

@@ -35,3 +35,17 @@
 .data-upgrade-amount-review fieldset { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-block: 12px; }
 .data-upgrade-amount-review legend { max-width: 100%; overflow-wrap: anywhere; }
 .data-upgrade-amount-review input, .data-upgrade-amount-review select { width: 100%; min-width: 0; }
+/* Working notes are metadata, separate from reminder banners. */
+.modal-content.scenario-notes-modal { width: min(1100px, 96vw); max-width: 96vw; max-height: 92vh; overflow-y: auto; }
+.scenario-notes-modal .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.scenario-note-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
+.scenario-note-editor > h3, .scenario-note-editor > label:first-of-type, .scenario-note-editor > .modal-footer, .scenario-note-editor > [role=alert] { grid-column: 1 / -1; }
+.notes-field { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+.notes-field :is(input, select, textarea) { width: 100%; box-sizing: border-box; }
+.scenario-notes-grid { margin-top: .8rem; }
+.scenario-notes-grid .tabulator-cell { white-space: normal; }
+.scenario-notes-modal .tabulator-header .tabulator-headers { white-space: nowrap !important; }
+.has-field-notes { position: relative; }
+.has-field-notes > label { padding-right: 3rem; }
+.has-field-notes > .field-note-button { position: absolute; right: 0; top: 0; padding: 0 .35rem; font-size: .85rem; min-height: 0; }
+@media (max-width: 600px) { .scenario-note-editor { grid-template-columns: minmax(0, 1fr); } }

@@ -28,7 +28,7 @@ test('schema upgrade lets the user correct three invalid rule amounts before app
   await expect(review).toContainText('Passed');
   await expect(review).toContainText('transactions');
   await review.getByRole('button', { name: 'Apply Upgrade to Browser Data', exact: true }).click();
-  await expect.poll(async () => (await readAppData(page)).schemaVersion).toBe(47);
+  await expect.poll(async () => (await readAppData(page)).schemaVersion).toBe(48);
   const saved = await readAppData(page);
   expect(saved.scenarios[0].transactions.filter(row => row.id >= 7001).map(row => row.amount)).toEqual([100, 100, 300]);
   expect(saved.migrationReport.reviewedRuleCorrections).toHaveLength(3);
@@ -43,6 +43,6 @@ test('schema 46 zero-value rules upgrade unchanged without requiring repairs', a
   await expect(review).toContainText('Passed');
   await expect(review.locator('.data-upgrade-amount-review')).toHaveCount(0);
   await review.getByRole('button', { name: 'Apply Upgrade to Browser Data', exact: true }).click();
-  await expect.poll(async () => (await readAppData(page)).schemaVersion).toBe(47);
+  await expect.poll(async () => (await readAppData(page)).schemaVersion).toBe(48);
   expect((await readAppData(page)).scenarios[0].transactions.filter(row => row.id >= 7001).map(row => row.amount)).toEqual([0, 0, 0]);
 });

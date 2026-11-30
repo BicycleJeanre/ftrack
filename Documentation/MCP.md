@@ -45,6 +45,12 @@ intentionally not enabled.
 
 ## Agent workflow
 
+Working notes use `notes` for reading and `note.create`, `note.update`, and
+`note.remove` through the existing prepare/review/apply workflow. Creation
+accepts `{text,target?}`; omit `target` for a general scenario note. Targets use
+the schema's stable kind/ID/optional field, never an array position. Editing
+commentary does not change financial values or stale projections.
+
 Virtual accounts use the same prepare/review/apply workflow. Discover current
 arguments with the catalog. Commands include `virtual.convert`, `virtual.save`,
 `virtual.repair`, `virtual.close` (a boolean for close/reopen), and

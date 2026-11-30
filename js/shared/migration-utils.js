@@ -1,4 +1,4 @@
-// Browser-safe migration helpers for upgrading legacy app data to schemaVersion 47.
+// Browser-safe migration helpers for upgrading legacy app data to schemaVersion 48.
 // Runtime callers persist the returned app data, including its recovery-oriented
 // migrationReport. This module has no Node.js dependencies.
 
@@ -811,7 +811,7 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
     );
   }
 
-  if (Number(legacy?.schemaVersion) === 46) {
+  if ([46, 47].includes(Number(legacy?.schemaVersion))) {
     const migratedAt = typeof now === 'string' && now ? now : new Date().toISOString();
     const migrated = sanitizeAppDataForWrite({ ...legacy, schemaVersion: CURRENT_SCHEMA_VERSION });
     migrated.migrationReport = {
@@ -821,15 +821,16 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
         projectionRowsCleared: 0, warningCount: 0, recoveryRecordCount: 0 },
       scenarios: [],
       ...(legacy.migrationReport && typeof legacy.migrationReport === 'object' ? clonePlain(legacy.migrationReport) : {}),
-      fromSchemaVersion: legacy.migrationReport?.fromSchemaVersion ?? 46,
+      fromSchemaVersion: legacy.migrationReport?.fromSchemaVersion ?? Number(legacy.schemaVersion),
       toSchemaVersion: CURRENT_SCHEMA_VERSION,
       migratedAt,
-      virtualAccountUpgrade: {
+      ...(Number(legacy.schemaVersion) === 46 ? { virtualAccountUpgrade: {
         fromSchemaVersion: 46,
         defaultBehavior: 'standard',
         convertedVirtualAccounts: 0,
         existingTransactionsAndStatementsPreserved: true
-      }
+      } } : {}),
+      scenarioNotesUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingFinancialDataPreserved: true }
     };
     return migrated;
   }

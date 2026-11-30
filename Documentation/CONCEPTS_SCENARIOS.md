@@ -13,6 +13,24 @@ A **scenario** is an independent version of a financial model. It owns:
 
 Scenarios support “expected reality vs what-if” comparisons.
 
+### Working notes
+
+Use **Notes** beside the dashboard reminder controls to keep working assumptions
+and comments for the selected scenario. Add a general note, or attach it to an
+account, plan rule, period transaction, Workshop variable, or scenario field.
+The notes grid lists all notes and lets you filter, edit, or delete them.
+
+In account and transaction editors, the small pencil beside a field opens its
+notes. Detail grids also offer **Field notes…** in a cell's right-click menu.
+Save a new account or transaction before attaching notes to its fields.
+For other scenario fields, choose Scenario and enter the optional field name.
+
+Notes are plain text and are not reminders: they have no due date or alert and
+never change amounts, freeze a period, or invalidate projections. They travel
+with scenario exports, cloud saves, and scenario copies. A note whose linked
+item was deleted remains readable with an **Unavailable link** marker; edit
+its attachment or change it to a general note to keep the context.
+
 - **Baseline scenario**: the version you maintain from real balances and
   current expectations.
 - **What-if scenario**: a duplicate with different assumptions, such as a

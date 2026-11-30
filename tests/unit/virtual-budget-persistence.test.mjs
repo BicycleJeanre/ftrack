@@ -107,7 +107,7 @@ test('schema 46 in-app review reports a valid upgrade and retains historical rec
     migratedAt: '2026-10-01T00:00:00Z', summary: { warningCount: 0, recoveryRecordCount: 0 }, scenarios: [] };
   const result = analyzeAppDataUpgrade(old, { sourceKind: 'browser' });
   assert.equal(result.canApply, true, JSON.stringify(result.validation));
-  assert.equal(result.toSchemaVersion, 47);
+  assert.equal(result.toSchemaVersion, 48);
   assert.equal(result.data.migrationReport.fromSchemaVersion, 43);
   assert.deepEqual(result.data.migrationReport.scenarios, old.migrationReport.scenarios);
   assert.ok(result.changes.some((entry) => entry.path === 'schemaVersion'));

@@ -2,6 +2,7 @@
 // Accounts grid loader extracted from forecast.js (no behavior change).
 
 import * as AccountManager from '../../../app/managers/account-manager.js';
+import { installFieldNotes } from '../widgets/field-notes.js';
 import { openVirtualAccountsModal } from '../modals/virtual-accounts-modal.js';
 import * as DataService from '../../../app/services/data-service.js';
 import { loadLookup } from '../../../app/services/lookup-service.js';
@@ -542,6 +543,8 @@ function renderAccountsRowDetails({
     grid.appendChild(scheduleField);
   }
 
+  installFieldNotes(grid, { scenarioId: scenarioState.get().id, kind: 'account', id: rowData.id,
+    fields: { Description: 'description', 'Goal Amount': 'goalAmount', 'Goal Date': 'goalDate' } }).catch(error => notifyError(error.message));
   detailsEl.appendChild(grid);
 }
 
@@ -885,6 +888,9 @@ function renderAccountsSummaryList({
     form.appendChild(periodicFormField);
     form.appendChild(tagsFormField);
     if (scheduleFormField) form.appendChild(scheduleFormField);
+    installFieldNotes(form, { scenarioId: scenarioState.get().id, kind: 'account', id: account.id,
+      fields: { Name: 'name', Type: 'type', 'Starting Balance': 'startingBalance', Description: 'description',
+        'Goal Amount': 'goalAmount', 'Goal Date': 'goalDate' } }).catch(error => notifyError(error.message));
 
     async function handleDocMouseDown(e) {
       if (document.querySelector('.modal-overlay')) return;
@@ -1682,6 +1688,7 @@ export async function loadAccountsGrid({
       }
 
       accountsTable = await createGrid(gridContainer, {
+        noteContext: { scenarioId: scenarioState.get().id, kind: 'account', getId: row => row.id },
         data: enrichedAccounts,
         columns,
         rowFormatter: (row) => {

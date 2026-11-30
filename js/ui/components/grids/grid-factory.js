@@ -68,13 +68,30 @@ export async function createGrid(element, options = {}) {
     const TabulatorLib = await getTabulatorLib();
     
     // Extract cellEdited before merging
-    const { cellEdited, ...tabulatorOptions } = options;
+    const { cellEdited, noteContext, ...tabulatorOptions } = options;
     
     // Merge options - specific options override defaults
     const config = {
         ...defaultConfig,
         ...tabulatorOptions
     };
+    if (noteContext) {
+      const previous = config.columnDefaults?.contextMenu;
+      config.columnDefaults = { ...config.columnDefaults, contextMenu: (event, cell) => [
+        ...(typeof previous === 'function' ? previous(event, cell) : previous || []),
+        { label: 'Field notes…', action: async () => {
+          try {
+            const id = noteContext.getId(cell.getRow().getData());
+            if (id == null) return;
+            const { openScenarioNotes } = await import('../modals/scenario-notes-modal.js');
+            await openScenarioNotes({ scenarioId: noteContext.scenarioId, initialTarget: {
+              kind: noteContext.kind, id: String(id), field: cell.getField(),
+              ...(noteContext.variantId ? { variantId: noteContext.variantId } : {})
+            } });
+          } catch (error) { notifyError(error.message); }
+        } }
+      ] };
+    }
     
     // Explicitly validate selectable option
     if (config.selectable === 1 || config.selectable === true) {

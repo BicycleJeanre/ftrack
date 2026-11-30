@@ -41,8 +41,35 @@ type UiState = {
 - Data Check normalizes the retired `budget` workflow preference to `general`.
   Legacy budget rows still migrate into occurrences and ambiguous source links
   remain available in the recovery-review queue.
+- Scenario working notes use `schemaVersion = 48`. Schema 47 upgrades initialize
+  `notes: []` without rewriting financial records. Older clients reject schema 48
+  instead of silently dropping the notes on their next save.
 - Migration reports are stored at the app-data root so automatic and
   imported migrations remain inspectable and recoverable.
+
+### Scenario working notes (schema 48)
+
+Each scenario stores `notes: ScenarioNote[]` (default empty).
+
+```typescript
+type ScenarioNote = {
+  id: string;                           // stable UUID, unique within a scenario
+  text: string;                         // 1–10000 characters, plain text
+  createdAt: string; updatedAt: string;  // ISO timestamps
+  target: null | {
+    kind: 'scenario' | 'account' | 'rule' | 'occurrence' | 'workshop-variable';
+    id: string | null;                  // stable entity ID; null for scenario
+    field: string | null;               // optional field name, not evaluated
+    variantId?: string;                 // only for what-if occurrence notes
+  };
+};
+```
+
+Occurrence links use canonical occurrence keys, not row positions. Missing
+targets do not invalidate or delete notes. New links must point to an existing
+item; old orphan links may be edited, detached or deleted. Notes are metadata,
+not financial postings, reminder alerts, or solver inputs. No auto-resolution
+or hidden notes deletion runs during validation/migration.
 
 1.1.3 Period Views Are Not Projections
 

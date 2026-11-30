@@ -27,12 +27,23 @@ Do not add service-account, Admin SDK, or private key material to FTrack. The
 web-app configuration identifies the Firebase project; Authentication and
 Firestore Security Rules authorize data access.
 
-Schema 47 release prerequisite: publish the updated `firestore.rules` alongside
-the application before enabling cloud writes. The rules require schema 47 for
+Schema 48 release prerequisite: publish the updated `firestore.rules` alongside
+the application before enabling cloud writes. The rules require schema 48 for
 new snapshots. Older snapshots are integrity-verified before in-memory migration;
 their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
+
+Schema-48 working notes are implemented on `dev` but **not deployed** as part of
+the notes request. Production remains on schema 47 until a separately approved
+promotion publishes the matching application and rules. No financial documents
+or authentication settings were changed while implementing notes.
+
+Development verification (2026-11-30): 262 unit tests passed, one existing
+Firestore-emulator test skipped pending Java; all 172 browser tests passed;
+build smoke and all workflow QC checks passed. Notes tests use synthetic data
+and cover metadata-only edits, field links, stale links, JSON/cloud round trips,
+scenario duplication, and desktop/phone interaction.
 
 On 2026-11-30 the schema-47 rules were compiled and released successfully to
 the dedicated `ftrack-f7c0b` project using the Firebase CLI. Only Firestore rules
@@ -115,7 +126,7 @@ added later without moving existing data.
 {
   format: 'ftrack-snapshot-v1',
   activeRevision: 'revision-id',
-  schemaVersion: 47,
+  schemaVersion: 48,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',
@@ -129,7 +140,7 @@ added later without moving existing data.
 ```js
 {
   format: 'ftrack-snapshot-v1',
-  schemaVersion: 47,
+  schemaVersion: 48,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',

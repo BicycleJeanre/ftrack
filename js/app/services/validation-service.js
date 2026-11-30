@@ -10,6 +10,7 @@ import { parseStatement } from '../../shared/statement-utils.js';
 import { normalizeStatementMapping } from '../../shared/statement-mapping-utils.js';
 import { validateStatementPeriod, inStatementPeriod, normalizeAmountMatching } from '../../shared/statement-workflow-utils.js';
 import { validateVirtualBudgets } from '../../domain/calculations/virtual-budget.js';
+import { validateScenarioNotes } from '../../shared/scenario-notes.js';
 import { assertValidVirtualConfiguration, resolveVariantVirtualBudgets } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 
 // Valid enum IDs from assets/lookup-data.json
@@ -700,6 +701,8 @@ function validateScenarioTimeframe(timeframe) {
 
 function validateScenario(scenario) {
     const issues = [];
+    issues.push(...validateScenarioNotes(scenario.notes ?? []));
+    if (scenario.notes === null) issues.push(issue('notes', 'Must be an array, not null'));
     validateVirtualBudgets({ accounts: scenario.accounts, allocations: scenario.virtualBudgetAllocations ?? [] })
         .forEach((entry) => issues.push(issue(
             entry.allocationId == null

@@ -3,6 +3,7 @@
 
 import { createGrid, refreshGridData, createTextColumn, createMoneyColumn, createDeleteColumn, createDuplicateColumn, createListEditor, formatMoneyDisplay } from './grid-factory.js';
 import { attachGridHandlers } from './grid-handlers.js';
+import { installFieldNotes } from '../widgets/field-notes.js';
 import { openRecurrenceModal } from '../modals/recurrence-modal.js';
 import { openPeriodicChangeModal } from '../modals/periodic-change-modal.js?v=20260901-strategy-matrix-35';
 import { openTextInputModal } from '../modals/text-input-modal.js';
@@ -1944,6 +1945,11 @@ function renderTransactionsSummaryList({
     form.appendChild(tagsField);
     form.appendChild(recurrenceField);
     form.appendChild(periodicField);
+    installFieldNotes(form, { scenarioId: tx._scenarioId || scenario?.id, kind: 'rule', id: originalTransactionId,
+      fields: { 'Paying account': 'primaryAccountId', 'Receiving account': 'primaryAccountId',
+        'Destination account': 'secondaryAccountId', 'Source account': 'secondaryAccountId',
+        Amount: 'amount', Movement: 'transactionTypeId', Description: 'description',
+        Recurrence: 'recurrence', 'Periodic Change': 'periodicChange' } }).catch(error => notifyError(error.message));
     if (inlineSplitEditable) {
       form.appendChild(splitOptionsField);
       splitModeSelect.addEventListener('change', updateSplitInlinePreview);
@@ -3407,6 +3413,7 @@ async function renderRecurringRulesDetail({
   ];
 
   const detailTable = await createGrid(gridContainer, {
+    noteContext: { scenarioId: scenario.id, kind: 'rule', getId: row => row._sourceRule?.id ?? row.id },
     data: rows,
     columns,
     layout: 'fitDataStretch',
@@ -4811,6 +4818,7 @@ export async function loadMasterTransactionsGrid({
         lastTransactionsDetailTableReady = false;
 
         txTable = await createGrid(gridContainer, {
+          noteContext: { scenarioId: currentScenario.id, kind: 'rule', getId: row => String(row.id).replace(/_flipped$/, '') },
           data: displayRows,
           columns,
           rowFormatter: (row) => {

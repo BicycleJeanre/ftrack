@@ -6,6 +6,7 @@ import * as Account from '../managers/account-manager.js';
 import * as Occurrence from '../managers/occurrence-manager.js';
 import * as Variant from '../managers/period-variant-manager.js';
 import * as Virtual from '../managers/virtual-budget-manager.js';
+import * as Notes from '../managers/scenario-note-manager.js';
 import { resolveScenarioVirtualBudgets } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 import * as Statement from './statement-service.js';
 import * as Projection from '../../domain/calculations/projection-engine.js';
@@ -19,7 +20,7 @@ import { buildBusinessModelPlan, getBusinessModelTestCases, getBusinessOperating
   evaluateBusinessOperatingWindow, isBetterBusinessTestCase } from '../../domain/calculations/business-model.js?v=workshop-pause-range-1';
 import { AGENT_COMMANDS, AGENT_READS, AGENT_CALCULATIONS, assertSafeAgentInput } from '../../shared/agent-command-catalog.mjs';
 
-const managers = { Scenario, Account, Occurrence, Variant, Virtual, Statement, Projection,
+const managers = { Scenario, Account, Occurrence, Variant, Virtual, Notes, Statement, Projection,
   Upgrade: { async repair(options = {}) {
     const result = analyzeAppDataUpgrade(await Store.read(), { ...options, sourceKind: 'browser' });
     if (!result.canApply) throw new Error('Repair cannot pass the existing validation rules. Review upgradeReview first.');
@@ -126,7 +127,7 @@ export async function runAgentEngine(workspace, request) {
     if (resource === 'variants') return s.planning?.periodVariants || [];
     if (resource === 'statementSource') return (s.statementImports || []).find(row => row.id === request.sourceId) || null;
     if (resource === 'statements') return (s.statementImports || []).map(({ rawCsv, rows, ...metadata }) => metadata);
-    const fields = { accounts: 'accounts', rules: 'transactions', reminders: 'reviewReminders',
+    const fields = { notes: 'notes', accounts: 'accounts', rules: 'transactions', reminders: 'reviewReminders',
       groups: 'accountGroups', mappings: 'statementMappings' };
     return s[fields[resource]] || [];
   }

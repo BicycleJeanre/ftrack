@@ -1,5 +1,8 @@
 // Explicit application command allowlist. No module names or code come from agents.
 export const AGENT_COMMANDS = {
+  'note.create': ['Notes', 'create', ['scenarioId', 'noteData']],
+  'note.update': ['Notes', 'update', ['scenarioId', 'noteId', 'updates']],
+  'note.remove': ['Notes', 'remove', ['scenarioId', 'noteId']],
   'scenario.create': ['Scenario', 'create', ['scenarioData']],
   'scenario.update': ['Scenario', 'update', ['scenarioId', 'updates']],
   'scenario.duplicate': ['Scenario', 'duplicate', ['scenarioId', 'newName']],
@@ -54,7 +57,7 @@ export const AGENT_COMMANDS = {
 };
 
 export const AGENT_READS = ['scenarios', 'scenario', 'accounts', 'rules', 'occurrences', 'virtualBudgets',
-  'reminders', 'groups', 'variants', 'statements', 'statementSource', 'mappings', 'validation', 'upgradeReview', 'lookups'];
+  'notes', 'reminders', 'groups', 'variants', 'statements', 'statementSource', 'mappings', 'validation', 'upgradeReview', 'lookups'];
 export const AGENT_CALCULATIONS = ['projections', 'workshop.preview', 'workshop.test', 'goals.solve', 'funds.report', 'virtual.previewConversion'];
 export function agentCatalog() {
   return {

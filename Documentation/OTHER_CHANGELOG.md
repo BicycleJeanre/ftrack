@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Scenario working notes: general comments and stable item/field attachments,
+  a filterable notes grid, editor pencil buttons and detail-grid cell menus.
+  Notes persist through JSON/cloud/copies and are available to the local MCP
+  helper. Schema 48 prevents older clients silently discarding commentary.
+
 - Unified automatic statement mapping around saved source-text/category rules;
   exposed original descriptions and parent categories for sorting, grouping
   and row-to-rule creation. Unmapped rows no longer auto-fill on amount/date

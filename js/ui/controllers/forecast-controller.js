@@ -68,6 +68,7 @@ import {
   loadProjectionsSection as loadProjectionsSectionCore
 } from '../components/forecast/forecast-projections-section.js?v=20260928-scenario-timeframe-charts-55';
 import { renderBudgetReviewReminders } from '../components/forecast/budget-review-reminders.js';
+import { openScenarioNotes } from '../components/modals/scenario-notes-modal.js';
 
 const logger = createLogger('ForecastController');
 
@@ -1549,6 +1550,7 @@ function renderActiveBudgetReviewReminders() {
   const controls = getEl('dashboardReviewReminderSection')
     ?.querySelector('.dashboard-review-reminder-controls');
   if (!container || !controls) return;
+  controls.querySelector('.scenario-notes-open')?.remove();
 
   if (!currentScenario) {
     controls.querySelector('.budget-review-reminder-add')?.remove();
@@ -1597,7 +1599,22 @@ function renderActiveBudgetReviewReminders() {
       }
     }
   });
+  const notes = document.createElement('button');
+  notes.type = 'button'; notes.className = 'icon-btn scenario-notes-open';
+  notes.textContent = `Notes (${currentScenario.notes?.length || 0})`;
+  notes.setAttribute('aria-label', 'Scenario working notes');
+  notes.addEventListener('click', () => openScenarioNotes({ scenarioId: currentScenario.id })
+    .catch(error => notifyError(error.message)));
+  controls.append(notes);
 }
+
+window.addEventListener('scenario:notesChanged', async event => {
+  if (Number(event.detail?.scenarioId) !== Number(currentScenario?.id)) return;
+  const refreshed = await getScenario(currentScenario.id);
+  if (Number(refreshed?.id) !== Number(currentScenario?.id)) return;
+  currentScenario.notes = refreshed.notes;
+  renderActiveBudgetReviewReminders();
+});
 
 // Load budget grid
 async function loadBudgetGrid(container) {

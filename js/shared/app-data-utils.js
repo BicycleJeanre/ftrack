@@ -1,5 +1,5 @@
 // app-data-utils.js
-// Shared helpers for persisting schemaVersion 47 app data.
+// Shared helpers for persisting schemaVersion 48 app data.
 
 import { DEFAULT_WORKFLOW_ID, getWorkflowById } from './workflow-registry.js';
 import { formatDateOnly, parseDateOnly } from './date-utils.js';
@@ -7,7 +7,7 @@ import { upgradeStatementMapping, upgradeStatementImport } from './statement-wor
 import { normalizeBusinessModel } from '../domain/calculations/business-model.js?v=workshop-pause-range-1';
 import { WORKSHOP_STRATEGIES } from './workshop-strategies.js';
 
-export const CURRENT_SCHEMA_VERSION = 47;
+export const CURRENT_SCHEMA_VERSION = 48;
 export const DEFAULT_PERIOD_TYPE_ID = 3; // Month
 const VALID_OCCURRENCE_STATUSES = new Set(['planned', 'actual', 'skipped']);
 const VALID_OCCURRENCE_ORIGINS = new Set(['generated', 'manual', 'migrated']);
@@ -796,6 +796,7 @@ export function normalizeScenario(rawScenario) {
     virtualBudgetAllocations: base.virtualBudgetAllocations === undefined
       ? [] : JSON.parse(JSON.stringify(base.virtualBudgetAllocations)),
     reviewReminders,
+    notes: base.notes === undefined ? [] : JSON.parse(JSON.stringify(base.notes)),
     statementImports: Array.isArray(base.statementImports) ? JSON.parse(JSON.stringify(base.statementImports)).map(upgradeStatementImport) : [],
     statementMappings: Array.isArray(base.statementMappings) ? JSON.parse(JSON.stringify(base.statementMappings)).map(upgradeStatementMapping) : [],
     timeframe,
@@ -829,6 +830,7 @@ export function sanitizeScenarioForWrite(rawScenario) {
     baselinePeriods: scenario.baselinePeriods || [],
     virtualBudgetAllocations: scenario.virtualBudgetAllocations,
     reviewReminders: scenario.reviewReminders || [],
+    notes: scenario.notes,
     statementImports: scenario.statementImports || [],
     statementMappings: scenario.statementMappings || [],
     timeframe: scenario.timeframe,

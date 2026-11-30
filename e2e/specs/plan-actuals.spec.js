@@ -1088,14 +1088,14 @@ test.describe('unified Plan & Actuals workflow', () => {
     await expect(editorField(editForm, 'Primary account').locator('select')).toBeEnabled();
     await expect(editorField(editForm, 'Secondary account').locator('select')).toBeEnabled();
     await expect(editorField(editForm, 'Movement').locator('select')).toBeEnabled();
-    await expect(editorField(editForm, 'Repeat').locator('button')).toBeEnabled();
+    await expect(editorField(editForm, 'Repeat').locator('button.plan-actuals-recurrence-btn')).toBeEnabled();
     await expect(editorField(editForm, 'Status').locator('select'))
       .toContainText('Planned (undo actual)');
 
     await editorField(editForm, 'Primary account').locator('select').selectOption('2');
     await editorField(editForm, 'Secondary account').locator('select').selectOption('4');
     await editorField(editForm, 'Movement').locator('select').selectOption('1');
-    await editorField(editForm, 'Repeat').locator('button').click();
+    await editorField(editForm, 'Repeat').locator('button.plan-actuals-recurrence-btn').click();
     const recurrenceModal = page.locator('.modal-recurrence');
     await recurrenceModal.locator('#recurrenceType').selectOption('4');
     await recurrenceModal.locator('#startDate').fill('2026-01-22');
@@ -1223,7 +1223,7 @@ test.describe('unified Plan & Actuals workflow', () => {
       description: 'Atomic recurring plan',
       amount: 140
     });
-    await editorField(form, 'Repeat').locator('button').click();
+    await editorField(form, 'Repeat').locator('button.plan-actuals-recurrence-btn').click();
     const recurrenceModal = page.locator('.modal-recurrence');
     await expect(recurrenceModal.locator('#startDate')).toHaveValue('2026-01-15');
     await recurrenceModal.locator('#recurrenceType').selectOption('4');
@@ -1263,7 +1263,7 @@ test.describe('unified Plan & Actuals workflow', () => {
       status: 'actual',
       actualAmount: 180
     });
-    await editorField(directForm, 'Repeat').locator('button').click();
+    await editorField(directForm, 'Repeat').locator('button.plan-actuals-recurrence-btn').click();
     let recurrenceModal = page.locator('.modal-recurrence');
     await recurrenceModal.locator('#recurrenceType').selectOption('4');
     await recurrenceModal.locator('#startDate').fill('2026-01-26');
@@ -1339,12 +1339,12 @@ test.describe('unified Plan & Actuals workflow', () => {
       amount: 90
     });
 
-    await editorField(form, 'Repeat').locator('button').click();
+    await editorField(form, 'Repeat').locator('button.plan-actuals-recurrence-btn').click();
     const recurrenceModal = page.locator('.modal-recurrence');
     await expect(recurrenceModal).toBeVisible();
     await recurrenceModal.locator('#recurrenceType').selectOption('1');
     await recurrenceModal.locator('button[title="Save"]').click();
-    await expect(editorField(form, 'Repeat').locator('button')).toHaveText('One time');
+    await expect(editorField(form, 'Repeat').locator('button.plan-actuals-recurrence-btn')).toHaveText('One time');
 
     await form.getByRole('button', { name: 'Add item' }).click();
     await waitForScenario(page, (scenario) => (
@@ -1421,7 +1421,7 @@ test.describe('unified Plan & Actuals workflow', () => {
     await expectPlanTotal(page, 'Actual vs Current', '-R 3 000,00');
     await skippedCard.locator('.plan-actuals-description').click();
     const restoreForm = skippedCard.locator('form');
-    await expect(editorField(restoreForm, 'Repeat').locator('button')).toBeDisabled();
+    await expect(editorField(restoreForm, 'Repeat').locator('button.plan-actuals-recurrence-btn')).toBeDisabled();
     await expect(editorField(restoreForm, 'Apply change to')).toHaveCount(0);
     await editorField(restoreForm, 'Status').locator('select').selectOption('planned');
     await restoreForm.getByRole('button', { name: 'Save' }).click();
@@ -2372,8 +2372,8 @@ test.describe('one-time linked plan items', () => {
     });
     await card.locator('.plan-actuals-description').click();
     const form = card.locator('form');
-    await expect(editorField(form, 'Repeat').locator('button')).toBeEnabled();
-    await expect(editorField(form, 'Repeat').locator('button'))
+    await expect(editorField(form, 'Repeat').locator('button.plan-actuals-recurrence-btn')).toBeEnabled();
+    await expect(editorField(form, 'Repeat').locator('button.plan-actuals-recurrence-btn'))
       .toHaveAttribute('title', 'Choose a repeat pattern to create future occurrences.');
     await expect(editorField(form, 'Apply change to')).toHaveCount(0);
     await editorField(form, 'Current plan').locator('input').fill('95');
