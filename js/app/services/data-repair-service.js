@@ -72,11 +72,11 @@ export function reviewInvalidRuleAmounts(input, decisions, { now = new Date().to
     seen.add(identity);
     const scenario = data.scenarios?.find(row => Number(row.id) === Number(decision.scenarioId));
     const rule = scenario?.transactions?.find(row => Number(row.id) === Number(decision.ruleId));
-    if (!rule || Number.isFinite(rule.amount) && rule.amount > 0) throw new Error('Select an existing rule with an invalid amount.');
+    if (!rule || Number.isFinite(rule.amount) && rule.amount >= 0) throw new Error('Select an existing rule with an invalid amount. Zero is valid and needs no correction.');
     const original = cloneJson(rule);
     if (decision.action === 'set-amount') {
       const value = decision.amount;
-      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new Error('Enter a positive planned amount; zero cannot be repaired by guessing.');
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('Enter a finite, nonnegative planned amount.');
       if (rule.lineItems?.length) throw new Error('This rule is itemized. Correct its planned line items rather than replacing their total.');
       rule.amount = value;
     } else if (decision.action === 'remove-unused') {

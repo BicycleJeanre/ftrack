@@ -139,22 +139,27 @@ variances, and actions.
 
 ## 7.0 Troubleshooting
 
-### Data Check: zero planned rule amounts block repair
+### Data Check: zero amounts are valid
 
-Safe repairs never invent financial amounts. If validation still reports a
-recurring/one-time rule with a zero amount, use **Review invalid planned amounts**
-in the upgrade review. The form shows each rule's accounts, dates, recurrence,
-and stored-reference count. Choose **Correct planned amount**, enter the actual
-planned value, and click **Preview amount corrections**. You can correct a few
-at a time; the remaining issues stay blocked until reviewed.
+Zero is a valid amount for recurring and one-time transaction rules. A zero
+plan contributes no planned money movement; it may still receive a nonzero
+actual. Data Check preserves zero-value rules and does not require them to be
+edited or removed before upgrading, importing, or syncing.
 
-If a zero rule is genuinely unused, choose **Remove unused rule** and confirm.
+For missing, malformed, nonfinite, or negative amounts, use **Review invalid
+planned amounts** in the upgrade review. The form shows accounts, dates,
+recurrence, and stored-reference counts. Enter the intended nonnegative value
+(including zero), then **Preview amount corrections**. No amount is guessed.
+Partial corrections leave remaining errors blocked.
+
+If an invalid rule is genuinely unused, choose **Remove unused rule** and confirm.
 The checker refuses to remove rules referenced by history, statements, budgets,
 splits, or recurrence lineage. Originals are retained in the repair audit and
 before/after report. No recorded actuals or captured baselines are changed.
 Once validation passes, explicitly apply the reviewed upgrade. Until then,
-browser storage and the uploaded source remain unchanged. Zero is not silently
-accepted or replaced with an invented minimum amount.
+browser storage and the uploaded source remain unchanged. A valid zero is
+neither an error nor a reason to invent a minimum amount. Malformed or missing
+values are not silently converted to zero.
 
 ### Virtual budgets: nested allowances and spending
 

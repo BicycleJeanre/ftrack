@@ -403,6 +403,10 @@ export function normalizeTransactionRule(rawTransaction) {
   );
   const itemizedAmount = lineItems.reduce((sum, item) => sum + item.amount, 0);
 
+  const rawAmount = transaction.amount;
+  const parsedAmount = typeof rawAmount === 'number' || typeof rawAmount === 'string' && rawAmount.trim() !== ''
+    ? Number(rawAmount) : NaN;
+
   return {
     id: Number(transaction.id) || 0,
     seriesRootId: optionalId(transaction.seriesRootId),
@@ -413,7 +417,7 @@ export function normalizeTransactionRule(rawTransaction) {
     transactionTypeId,
     amount: lineItems.length
       ? itemizedAmount
-      : Math.abs(Number(transaction.amount) || 0),
+      : (Number.isFinite(parsedAmount) ? parsedAmount : null),
     description: String(transaction.description || ''),
     recurrence: transaction.recurrence && typeof transaction.recurrence === 'object'
       ? transaction.recurrence

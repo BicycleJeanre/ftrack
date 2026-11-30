@@ -362,10 +362,10 @@ function validateTransaction(tx, index, scenario) {
         issues.push(issue(`${label}.transactionTypeId`, `Must be 1 (Income) or 2 (Expense), got ${JSON.stringify(tx.transactionTypeId)}`));
     }
 
-    if (typeof tx.amount !== 'number') {
-        issues.push(issue(`${label}.amount`, `Missing or non-numeric amount`));
-    } else if (tx.amount <= 0) {
-        issues.push(issue(`${label}.amount`, `Must be positive, got ${tx.amount}`));
+    if (typeof tx.amount !== 'number' || !Number.isFinite(tx.amount)) {
+        issues.push(issue(`${label}.amount`, `Must be a finite number`));
+    } else if (tx.amount < 0) {
+        issues.push(issue(`${label}.amount`, `Must be zero or positive, got ${tx.amount}`));
     }
 
     if (typeof tx.description !== 'string' || !tx.description.trim()) {

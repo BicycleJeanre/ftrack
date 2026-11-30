@@ -641,7 +641,7 @@ state never lives on a rule.
 | `primaryAccountId` | number | Yes | ID of source or destination account (depends on transaction type) |
 | `secondaryAccountId` | number \| null | No | Optional counterparty account |
 | `transactionTypeId` | number | Yes | Type classification (see 4.3) |
-| `amount` | number | Yes | Transaction amount (positive, direction determined by type) |
+| `amount` | number | Yes | Finite nonnegative transaction amount; zero is valid, direction determined by type |
 | `description` | string | Yes | Display name (e.g., "Monthly Rent", "Paycheck") |
 | `recurrence` | Recurrence | Yes | When/how often transaction occurs (see section 5.0) |
 | `periodicChange` | PeriodicChange \| null | No | Growth adjustment to transaction amount over time |

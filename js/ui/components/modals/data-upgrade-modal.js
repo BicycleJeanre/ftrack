@@ -363,7 +363,7 @@ function renderAnalysis(modal, analysis, {
   `;
 
   const invalidRules = (analysis.data?.scenarios || []).flatMap(scenario => (scenario.transactions || [])
-    .filter(rule => !Number.isFinite(rule.amount) || rule.amount <= 0).map(rule => ({ scenario, rule })));
+    .filter(rule => !Number.isFinite(rule.amount) || rule.amount < 0).map(rule => ({ scenario, rule })));
   if (invalidRules.length) {
     const section = document.createElement('section'); section.className = 'data-upgrade-section data-upgrade-amount-review';
     const title = document.createElement('h3'); title.textContent = 'Review invalid planned amounts'; section.append(title);
