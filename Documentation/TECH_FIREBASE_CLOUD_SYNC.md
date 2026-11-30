@@ -27,10 +27,23 @@ Do not add service-account, Admin SDK, or private key material to FTrack. The
 web-app configuration identifies the Firebase project; Authentication and
 Firestore Security Rules authorize data access.
 
-Schema 46 release prerequisite: publish the updated `firestore.rules` alongside
-the application before enabling cloud writes. The rules require schema 46 for
+Schema 47 release prerequisite: publish the updated `firestore.rules` alongside
+the application before enabling cloud writes. The rules require schema 47 for
 new snapshots. Older snapshots are integrity-verified before in-memory migration;
 their stored bytes and original statement sources are not rewritten on download.
+
+### Current production publication
+
+On 2026-11-30 the schema-47 rules were compiled and released successfully to
+the dedicated `ftrack-f7c0b` project using the Firebase CLI. Only Firestore rules
+were deployed; financial documents and authentication users were not modified.
+The matching Virtual-account application source (`19eed74`) was promoted to
+`main`, built successfully by GitHub Pages, and verified against live asset
+hashes. Owner-only access, immutable snapshots, and the snapshot format remain
+unchanged. Existing schema-46 data still upgrades through the reviewed migration
+path. Refresh old app tabs before syncing because new writes require schema 47.
+Local emulator authorization tests remain unavailable until Java is installed;
+static schema/rules validation and production rules compilation passed.
 
 ## Product Outcome
 
@@ -102,7 +115,7 @@ added later without moving existing data.
 {
   format: 'ftrack-snapshot-v1',
   activeRevision: 'revision-id',
-  schemaVersion: 46,
+  schemaVersion: 47,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',
@@ -116,7 +129,7 @@ added later without moving existing data.
 ```js
 {
   format: 'ftrack-snapshot-v1',
-  schemaVersion: 46,
+  schemaVersion: 47,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',

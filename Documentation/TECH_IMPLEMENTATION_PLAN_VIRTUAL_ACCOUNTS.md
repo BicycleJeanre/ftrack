@@ -1,12 +1,12 @@
 # Standard and Virtual Account Behavior Plan
 
-- Status: Implementation complete on dev; awaiting user testing and separate deployment authorization
+- Status: Implemented and deployed to production; ready for user testing
 - Owner and decision maker: Jay
 - Updated: 2026-11-30
 - Repository: BicycleJeanre/ftrack
 - Source branch: dev
 - Implementation baseline: 0d4c87b
-- Scope: Completed Standard/Virtual behavior integration on development. Production is unchanged.
+- Scope: Completed Standard/Virtual behavior integration, published to production after explicit authorization.
 
 ## 1.0 Agreed direction
 
@@ -411,3 +411,23 @@ Workspace: existing primary checkout on dev, based on checkpoint `6ca0292`;
 no new branch/worktree. Preserve the user's unrelated spreadsheet. Retain this
 checkout for local testing and any subsequent authorized release; no cleanup or
 deletion is requested.
+
+## 12.0 Production publication — 2026-11-30
+
+Jay explicitly authorized production deployment after implementation verification.
+Accepted application source: `19eed74` on dev. Production main was fast-forwarded
+from `0d4c87b` to that source without force or unrelated source changes. GitHub
+Pages reported a successful build for that commit. Live schema helpers,
+allocation resolver, Virtual management UI, and agent catalog were fetched and
+their SHA-256 hashes matched the tested checkout.
+
+Before publishing the app, the Firebase CLI compiled and released the matching
+schema-47 Firestore rules to `ftrack-f7c0b`. No financial documents, source
+statements, users, or existing authentication permissions were edited. This
+closeout updates documentation only; application code remains the tested build.
+Production entry: https://bicyclejeanre.github.io/ftrack/pages/ftrack.html.
+Old tabs should be hard-refreshed before cloud sync or testing the new controls.
+
+The primary checkout and dev branch remain available for user testing/fixes;
+no user files or worktrees were removed. The unrelated spreadsheet remains
+untracked. No separate version tag was requested or created for this publication.
