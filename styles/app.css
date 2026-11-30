@@ -32,3 +32,6 @@
 .virtual-accounts-modal input, .virtual-accounts-modal select { width: 100%; min-width: 0; }
 .virtual-accounts-modal .tabulator-row:nth-child(even) { background: rgba(127,127,127,.08); }
 .status-partial { color: var(--accent-color, #00c9e8); }
+.data-upgrade-amount-review fieldset { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-block: 12px; }
+.data-upgrade-amount-review legend { max-width: 100%; overflow-wrap: anywhere; }
+.data-upgrade-amount-review input, .data-upgrade-amount-review select { width: 100%; min-width: 0; }

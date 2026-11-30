@@ -57,6 +57,14 @@ type MigrationReport = {
   fromSchemaVersion: number | null,
   toSchemaVersion: 47,
   migratedAt: string,
+  reviewedRuleCorrections?: Array<{
+    scenarioId: number,
+    ruleId: number,
+    action: 'set-amount' | 'remove-unused',
+    reviewedAt: string,
+    originalRule: object,
+    replacementAmount: number | null
+  }>,
   summary: {
     scenarioCount: number,
     rulesRetained: number,

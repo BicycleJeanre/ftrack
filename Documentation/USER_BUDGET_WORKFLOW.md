@@ -139,6 +139,23 @@ variances, and actions.
 
 ## 7.0 Troubleshooting
 
+### Data Check: zero planned rule amounts block repair
+
+Safe repairs never invent financial amounts. If validation still reports a
+recurring/one-time rule with a zero amount, use **Review invalid planned amounts**
+in the upgrade review. The form shows each rule's accounts, dates, recurrence,
+and stored-reference count. Choose **Correct planned amount**, enter the actual
+planned value, and click **Preview amount corrections**. You can correct a few
+at a time; the remaining issues stay blocked until reviewed.
+
+If a zero rule is genuinely unused, choose **Remove unused rule** and confirm.
+The checker refuses to remove rules referenced by history, statements, budgets,
+splits, or recurrence lineage. Originals are retained in the repair audit and
+before/after report. No recorded actuals or captured baselines are changed.
+Once validation passes, explicitly apply the reviewed upgrade. Until then,
+browser storage and the uploaded source remain unchanged. Zero is not silently
+accepted or replaced with an invented minimum amount.
+
 ### Virtual budgets: nested allowances and spending
 
 Open **Virtual budgets** in Accounts or the Period view of Plan & Actuals.

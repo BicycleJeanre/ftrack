@@ -60,6 +60,52 @@ function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+/** Explicit user decisions, never automatic financial guesses. */
+export function reviewInvalidRuleAmounts(input, decisions, { now = new Date().toISOString() } = {}) {
+  const data = cloneJson(input);
+  const seen = new Set();
+  const audit = [];
+  if (!Array.isArray(decisions) || !decisions.length) throw new Error('Choose at least one correction.');
+  for (const decision of decisions) {
+    const identity = `${decision.scenarioId}/${decision.ruleId}`;
+    if (seen.has(identity)) throw new Error('A rule can only be reviewed once per preview.');
+    seen.add(identity);
+    const scenario = data.scenarios?.find(row => Number(row.id) === Number(decision.scenarioId));
+    const rule = scenario?.transactions?.find(row => Number(row.id) === Number(decision.ruleId));
+    if (!rule || Number.isFinite(rule.amount) && rule.amount > 0) throw new Error('Select an existing rule with an invalid amount.');
+    const original = cloneJson(rule);
+    if (decision.action === 'set-amount') {
+      const value = decision.amount;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new Error('Enter a positive planned amount; zero cannot be repaired by guessing.');
+      if (rule.lineItems?.length) throw new Error('This rule is itemized. Correct its planned line items rather than replacing their total.');
+      rule.amount = value;
+    } else if (decision.action === 'remove-unused') {
+      const references = value => {
+        if (!value || typeof value !== 'object') return false;
+        return Object.entries(value).some(([field, child]) => {
+          if (['sourceTransactionId', 'createdTransactionId', 'supersedesTransactionId', 'seriesRootId'].includes(field) && Number(child) === Number(rule.id)) return true;
+          if (typeof child === 'string' && child.startsWith(`tx:${rule.id}|`)) return true;
+          return child && typeof child === 'object' && references(child);
+        });
+      };
+      if (rule.promotedFromOccurrenceKey || rule.transactionGroupId ||
+          references(scenario.transactionOccurrences) || references(scenario.planning?.periodVariants) ||
+          references(scenario.virtualBudgetAllocations) || references(scenario.statementImports) ||
+          references(scenario.transactions.filter(row => row !== rule))) {
+        throw new Error('This rule is referenced by history, recurrence lineage, statements, splits, or budgets. Correct its amount instead; it cannot be removed as unused.');
+      }
+      scenario.transactions = scenario.transactions.filter(row => row !== rule);
+    } else throw new Error('Choose a supported amount correction.');
+    if (scenario.projection) Object.assign(scenario.projection, { stale: true, staleAt: now, staleReason: 'Reviewed invalid rule amount correction' });
+    audit.push({ scenarioId: scenario.id, ruleId: rule.id, action: decision.action, reviewedAt: now,
+      originalRule: original, replacementAmount: decision.action === 'set-amount' ? decision.amount : null });
+  }
+  data.migrationReport ||= { fromSchemaVersion: data.schemaVersion, toSchemaVersion: data.schemaVersion,
+    migratedAt: now, summary: {}, scenarios: [] };
+  data.migrationReport.reviewedRuleCorrections = [...(data.migrationReport.reviewedRuleCorrections || []), ...audit];
+  return data;
+}
+
 function numericString(value) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();

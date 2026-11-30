@@ -13,8 +13,10 @@ import {
   downloadJsonData,
   selectJsonDataFile
 } from '../../../app/services/export-service.js';
-import { notifyError, notifySuccess } from '../../../shared/notifications.js';
+import { notifyError, notifySuccess, confirmDialog } from '../../../shared/notifications.js';
 import { openVirtualAccountsModal } from './virtual-accounts-modal.js';
+import { reviewInvalidRuleAmounts } from '../../../app/services/data-repair-service.js';
+import { getRecurrenceDescription } from '../../../domain/calculations/recurrence-utils.js';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -285,6 +287,7 @@ function renderAnalysis(modal, analysis, {
   onPrepareMigrationResolution,
   onReviewRecovery,
   onReviewVirtual,
+  onReviewAmounts,
   onChooseAnother,
   onCancel
 }) {
@@ -358,6 +361,45 @@ function renderAnalysis(modal, analysis, {
       <button type="button" class="icon-btn data-upgrade-cancel">Cancel</button>
     </div>
   `;
+
+  const invalidRules = (analysis.data?.scenarios || []).flatMap(scenario => (scenario.transactions || [])
+    .filter(rule => !Number.isFinite(rule.amount) || rule.amount <= 0).map(rule => ({ scenario, rule })));
+  if (invalidRules.length) {
+    const section = document.createElement('section'); section.className = 'data-upgrade-section data-upgrade-amount-review';
+    const title = document.createElement('h3'); title.textContent = 'Review invalid planned amounts'; section.append(title);
+    const explanation = document.createElement('p'); explanation.textContent = 'Automatic repairs cannot invent amounts. Enter the correct planned amounts below, or explicitly remove an unused rule. Referenced rules cannot be removed. Actuals and captured history are preserved. Corrections stay in this preview until validation passes and you apply.';
+    section.append(explanation);
+    const fields = [];
+    for (const { scenario, rule } of invalidRules) {
+      const group = document.createElement('fieldset');
+      const legend = document.createElement('legend');
+      const account = id => scenario.accounts?.find(row => Number(row.id) === Number(id))?.name || 'External';
+      legend.textContent = `${scenario.name} · ${rule.description || 'Untitled rule'} · ${account(rule.primaryAccountId)} → ${account(rule.secondaryAccountId)}`;
+      group.append(legend);
+      const context = document.createElement('p');
+      const referenced = (scenario.transactionOccurrences || []).filter(row => Number(row.sourceTransactionId) === Number(rule.id)).length;
+      context.textContent = `Rule ${rule.id} · ${rule.effectiveDate || rule.recurrence?.startDate || 'No start date'} · ${getRecurrenceDescription(rule.recurrence) || 'One time'} · ${referenced} stored occurrence(s) retained.`;
+      group.append(context);
+      const action = document.createElement('select'); action.setAttribute('aria-label', `Correction for rule ${rule.id}`);
+      for (const [value, text] of [['', 'Leave unresolved'], ['set-amount', 'Correct planned amount'], ['remove-unused', 'Remove unused rule']]) {
+        const option = document.createElement('option'); option.value = value; option.textContent = text; action.append(option);
+      }
+      const amount = document.createElement('input'); amount.type = 'number'; amount.min = '0'; amount.step = 'any';
+      amount.placeholder = 'Enter correct amount'; amount.setAttribute('aria-label', `Planned amount for rule ${rule.id}`); amount.disabled = true;
+      action.addEventListener('change', () => { amount.disabled = action.value !== 'set-amount'; if (!amount.disabled) amount.focus(); });
+      group.append(action, amount); section.append(group); fields.push({ scenario, rule, action, amount });
+    }
+    const preview = document.createElement('button'); preview.type = 'button'; preview.className = 'icon-btn icon-btn--primary';
+    preview.textContent = 'Preview amount corrections'; preview.addEventListener('click', async () => {
+      const selected = fields.filter(field => field.action.value);
+      if (selected.some(field => field.action.value === 'remove-unused') && !await confirmDialog(
+        'Remove the selected unused rules from the upgraded copy? Their originals will be retained in the repair audit. Referenced history will not be removed.')) return;
+      onReviewAmounts(selected.map(field => ({ scenarioId: field.scenario.id, ruleId: field.rule.id,
+        action: field.action.value, amount: field.amount.value === '' ? null : Number(field.amount.value) })));
+    });
+    section.append(preview);
+    modal.querySelector('.data-upgrade-body .data-upgrade-section')?.after(section);
+  }
 
   modal.querySelector('.data-upgrade-apply')?.addEventListener(
     'click',
@@ -565,6 +607,14 @@ export function openDataUpgradeModal({
         onPrepareRepair: prepareRepair,
         onPrepareMigrationResolution: prepareMigrationResolution,
         onReviewRecovery: showRecoveryReview,
+        onReviewAmounts: decisions => {
+          try {
+            const reviewedData = reviewInvalidRuleAmounts(currentAnalysis.data, decisions);
+            currentAnalysis = analyzeAppDataUpgrade(currentSource.rawText, { sourceKind: currentAnalysis.sourceKind,
+              sourceLabel: currentAnalysis.sourceLabel, reviewedData });
+            showAnalysis();
+          } catch (error) { notifyError(error.message); }
+        },
         onReviewVirtual: async () => {
           const scenarios = currentAnalysis.data?.scenarios || [];
           const candidates = scenarios.filter(scenario => scenario.virtualBudgetAllocations?.length ||
