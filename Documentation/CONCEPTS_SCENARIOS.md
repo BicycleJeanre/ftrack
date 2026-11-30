@@ -23,6 +23,12 @@ The notes grid lists all notes and lets you filter, edit, or delete them.
 In account and transaction editors, the small pencil beside a field opens its
 notes. Detail grids also offer **Field notes…** in a cell's right-click menu.
 Save a new account or transaction before attaching notes to its fields.
+Workshop → Scenario Setup also has a **Setup notes** button and pencils beside
+business settings, variables, flow inputs, test ranges, and expanded goal and
+constraint fields. These comments do not save or reset unsaved assumptions.
+Save setup once before attaching notes to a new variable/flow, or an older flow
+that has not yet been given a saved identity. Flow notes follow that identity
+even if flows are renamed or reordered.
 For other scenario fields, choose Scenario and enter the optional field name.
 
 Notes are plain text and are not reminders: they have no due date or alert and

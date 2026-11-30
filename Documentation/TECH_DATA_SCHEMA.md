@@ -71,6 +71,14 @@ item; old orphan links may be edited, detached or deleted. Notes are metadata,
 not financial postings, reminder alerts, or solver inputs. No auto-resolution
 or hidden notes deletion runs during validation/migration.
 
+Workshop flow annotations use a scenario field target of
+`planning.businessModel.flows.flow_<id>.<field>`. Saved flows may carry an `id`
+used only for annotation identity; it does not affect calculations. Legacy flows
+receive an ID in the editor draft and retain it on Save setup. New/unsaved
+variable and flow annotations require saving setup first, rather than silently
+saving the user's working assumptions. Missing flow identities retain their
+notes with the unavailable-link marker.
+
 1.1.3 Period Views Are Not Projections
 
 - UI period grouping for transactions and Plan & Actuals is a view concern.

@@ -7,6 +7,7 @@ import {
 import { generateProjectionsForScenario } from '../../../domain/calculations/projection-engine.js';
 import { formatCurrency } from '../../../shared/format-utils.js';
 import { createScenarioAccountSelectors } from '../widgets/scenario-account-select.js?v=workshop-accounts-1';
+import { installFieldNotes } from '../widgets/field-notes.js';
 
 const drafts = new WeakMap();
 let nextDisclosureId = 0;
@@ -141,6 +142,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
   const model = remembered?.scenarioId === scenario.id
     ? remembered.model : normalizeBusinessModel(scenario.planning?.businessModel);
   drafts.set(container, { scenarioId: scenario.id, model });
+  model.flows.forEach(flow => { flow.id ||= crypto.randomUUID(); });
   const timeframe = scenario.timeframe || scenario.projection?.config || {};
   const openDisclosures = new WeakSet();
   const accountName = id => scenario.accounts?.find(a => Number(a.id) === Number(id))?.name || 'External';
@@ -228,6 +230,15 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
     if (config.variable) input.dataset.businessVariable = '';
     wrapper.append(caption, input);
     parent.append(wrapper);
+    const variable = model.variables.includes(target);
+    const flow = model.flows.includes(target);
+    const range = model.testRanges.includes(target);
+    const path = flow ? `planning.businessModel.flows.flow_${target.id}.${key}`
+      : range ? `planning.businessModel.testRanges.variable_${target.variable || 'unselected'}.${key}`
+      : target === model.breakEven ? `planning.businessModel.breakEven.${key}`
+      : `planning.businessModel.${key}`;
+    installFieldNotes(wrapper, { scenarioId: scenario.id, kind: variable ? 'workshop-variable' : 'scenario',
+      id: variable ? target.id : null, fields: { [label]: variable ? key : path } }).catch(error => { status.textContent = error.message; });
     return input;
   }
 
@@ -276,6 +287,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
   const newFlow = (kind, fields = {}) => {
     if (model.flows.length >= 80) return;
     const flow = normalizeBusinessModel({ flows: [{ kind, ...fields }] }).flows[0];
+    flow.id = crypto.randomUUID();
     model.flows.push(flow);
     invalidate();
     renderEditor();
@@ -401,7 +413,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
     model.testRanges.forEach((range, index) => {
       const row = node('fieldset', null, 'business-fields business-editor-row');
       row.append(node('legend', `Test range ${index + 1}`));
-      field(row, 'Variable to test', range, 'variable', { options: variableOptions(), variable: true });
+      field(row, 'Variable to test', range, 'variable', { options: variableOptions(), variable: true, refresh: true });
       const pauseLabel = node('label', ' Pause range');
       const pause = node('input');
       pause.type = 'checkbox';
@@ -623,6 +635,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
         const controls = node('div', null, 'business-row-heading');
         const sortLabel = node('label', 'Sort results ');
         const sortSelect = node('select', null, 'input-select');
+        sortSelect.setAttribute('aria-label', 'Sort results');
         sortSelect.append(new Option('Test order', ''));
         for (const [i, [name]] of metrics.entries()) {
           sortSelect.append(new Option(`${name}: low to high`, `${i}:1`), new Option(`${name}: high to low`, `${i}:-1`));
@@ -853,6 +866,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
   const actions = node('div', null, 'business-row-heading');
   const monthLabel = node('label', 'Window start month ');
   const monthPicker = node('select', null, 'input-select');
+  monthPicker.setAttribute('aria-label', 'Window start month');
   for (const month of operatingMonths) monthPicker.append(new Option(month, month));
   if (!operatingMonths.length) {
     monthPicker.append(new Option('No full months in scenario', ''));
@@ -861,6 +875,7 @@ export function renderBusinessModel({ container, scenario, getScenario, onSave, 
   monthLabel.append(monthPicker);
   const lengthLabel = node('label', 'Window length ');
   const lengthPicker = node('select', null, 'input-select');
+  lengthPicker.setAttribute('aria-label', 'Window length');
   for (const [length, label] of [[1, '1 month'], [3, '3 months'], [12, '12 months']]) {
     lengthPicker.append(new Option(label, length));
   }

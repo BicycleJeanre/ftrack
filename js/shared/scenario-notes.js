@@ -25,6 +25,11 @@ export function validateScenarioNotes(notes) {
 }
 
 export function noteTargetInfo(scenario, target) {
+  const flowField = target?.kind === 'scenario' && /^planning\.businessModel\.flows\.flow_([A-Za-z0-9-]+)\.([A-Za-z0-9_.-]+)$/.exec(target.field || '');
+  if (flowField) {
+    const flow = scenario.planning?.businessModel?.flows?.find(row => row.id === flowField[1]);
+    return { exists: Boolean(flow), label: `${flow?.name || 'Workshop flow'} · ${flowField[2]}${flow ? '' : ' (linked item unavailable)'}` };
+  }
   if (!target || target.kind === 'scenario') return { exists: true, label: target?.field ? `Scenario · ${target.field}` : 'General scenario note' };
   let item;
   let label;

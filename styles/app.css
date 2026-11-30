@@ -46,6 +46,8 @@
 .scenario-notes-grid .tabulator-cell { white-space: normal; }
 .scenario-notes-modal .tabulator-header .tabulator-headers { white-space: nowrap !important; }
 .has-field-notes { position: relative; }
-.has-field-notes > label { padding-right: 3rem; }
+.has-field-notes > label, .has-field-notes > .control-label { padding-right: 3rem; }
 .has-field-notes > .field-note-button { position: absolute; right: 0; top: 0; padding: 0 .35rem; font-size: .85rem; min-height: 0; }
+.workshop-strategy-selector.has-field-notes > .field-note-button { position: static; }
+.workshop-strategy-selector.has-field-notes > .control-label { padding-right: 0; }
 @media (max-width: 600px) { .scenario-note-editor { grid-template-columns: minmax(0, 1fr); } }

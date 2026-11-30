@@ -37,30 +37,30 @@ test.describe('Goal Workshop browser functionality', () => {
   test('combines business flows, compares variables through projections, and saves only the setup', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const before = await currentScenario(page);
-    await page.getByLabel('Scenario setup strategy').selectOption('business');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('business');
     const feature = page.locator('[data-business-model]');
     await expect(feature).toBeVisible();
-    await feature.getByLabel('Minimum business closing cash (optional)').fill('999999');
+    await feature.getByLabel('Minimum business closing cash (optional)', { exact: true }).fill('999999');
     await feature.getByRole('button', { name: 'Business cash account', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /^Checking\b/ }).click();
     await feature.getByRole('button', { name: 'Add variable', exact: true }).click();
-    await feature.getByLabel('Variable name').fill('Subscribers');
-    await feature.getByLabel('Default value').fill('5');
-    await feature.getByLabel('Revenue model preset').selectOption({ label: 'Recurring customers' });
+    await feature.getByLabel('Variable name', { exact: true }).fill('Subscribers');
+    await feature.getByLabel('Default value', { exact: true }).fill('5');
+    await feature.getByLabel('Revenue model preset', { exact: true }).selectOption({ label: 'Recurring customers' });
     await feature.getByRole('button', { name: 'Add preset', exact: true }).click();
     const revenue = feature.getByRole('group', { name: 'Flow 1', exact: true });
-    await revenue.getByLabel('Flow name').fill('Recurring fees');
-    await expect(revenue.getByLabel('Calculation')).toHaveValue('volume');
-    await revenue.getByLabel('Quantity variable').selectOption({ label: 'Subscribers' });
-    await revenue.getByLabel('Rate per unit').fill('100');
+    await revenue.getByLabel('Flow name', { exact: true }).fill('Recurring fees');
+    await expect(revenue.getByLabel('Calculation', { exact: true })).toHaveValue('volume');
+    await revenue.getByLabel('Quantity variable', { exact: true }).selectOption({ label: 'Subscribers' });
+    await revenue.getByLabel('Rate per unit', { exact: true }).fill('100');
     await feature.getByRole('button', { name: 'Add cost', exact: true }).click();
     const cost = feature.getByRole('group', { name: 'Flow 2', exact: true });
-    await cost.getByLabel('Flow name').fill('Payroll');
+    await cost.getByLabel('Flow name', { exact: true }).fill('Payroll');
     await cost.getByLabel('Amount', { exact: true }).fill('300');
-    await feature.getByLabel('Variable to test').selectOption({ label: 'Subscribers' });
-    await feature.getByLabel('Test from').fill('2');
-    await feature.getByLabel('Test to').fill('6');
-    await feature.getByLabel('Test step').fill('2');
+    await feature.getByLabel('Variable to test', { exact: true }).selectOption({ label: 'Subscribers' });
+    await feature.getByLabel('Test from', { exact: true }).fill('2');
+    await feature.getByLabel('Test to', { exact: true }).fill('6');
+    await feature.getByLabel('Test step', { exact: true }).fill('2');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByRole('status')).toContainText('Preview only');
     const comparison = feature.getByRole('table', { name: 'Compare test values' });
@@ -86,13 +86,13 @@ test.describe('Goal Workshop browser functionality', () => {
       expect(after[key]).toEqual(before[key]);
     }
     await page.reload();
-    await expect(page.getByLabel('Scenario setup strategy')).toHaveValue('business');
-    await expect(feature.getByLabel('Default value')).toHaveValue('5');
-    await expect(feature.getByLabel('Flow name').last()).toHaveValue('Payroll');
-    await feature.getByLabel('Objective').selectOption('maximize');
-    await feature.getByLabel('Pause range').check();
-    await expect(feature.getByLabel('Test from')).toBeDisabled();
-    await expect(feature.getByLabel('Objective')).toBeDisabled();
+    await expect(page.getByLabel('Scenario setup strategy', { exact: true })).toHaveValue('business');
+    await expect(feature.getByLabel('Default value', { exact: true })).toHaveValue('5');
+    await expect(feature.getByLabel('Flow name', { exact: true }).last()).toHaveValue('Payroll');
+    await feature.getByLabel('Objective', { exact: true }).selectOption('maximize');
+    await feature.getByLabel('Pause range', { exact: true }).check();
+    await expect(feature.getByLabel('Test from', { exact: true })).toBeDisabled();
+    await expect(feature.getByLabel('Objective', { exact: true })).toBeDisabled();
     await runButton.click();
     await expect(comparison.getByRole('columnheader', { name: 'Subscribers (default)', exact: true })).toBeVisible();
     await expect(comparison.getByRole('row')).toHaveCount(2);
@@ -102,11 +102,11 @@ test.describe('Goal Workshop browser functionality', () => {
     await feature.getByRole('button', { name: 'Save setup' }).click();
     await waitForScenario(page, current => current.planning.businessModel?.testRanges[0]?.paused === true);
     await page.reload();
-    await expect(feature.getByLabel('Pause range')).toBeChecked();
-    await feature.getByLabel('Pause range').uncheck();
-    await expect(feature.getByLabel('Test from')).toHaveValue('2');
-    await expect(feature.getByLabel('Test to')).toHaveValue('6');
-    await expect(feature.getByLabel('Objective')).toHaveValue('maximize');
+    await expect(feature.getByLabel('Pause range', { exact: true })).toBeChecked();
+    await feature.getByLabel('Pause range', { exact: true }).uncheck();
+    await expect(feature.getByLabel('Test from', { exact: true })).toHaveValue('2');
+    await expect(feature.getByLabel('Test to', { exact: true })).toHaveValue('6');
+    await expect(feature.getByLabel('Objective', { exact: true })).toHaveValue('maximize');
     await runButton.click();
     await expect(comparison.getByRole('row')).toHaveCount(4);
     await expect(feature.getByRole('heading', { name: 'Best tested combination' })).toBeVisible();
@@ -114,7 +114,7 @@ test.describe('Goal Workshop browser functionality', () => {
     await feature.getByRole('button', { name: 'Preview projections', exact: true }).click();
     await expect(feature.getByRole('status')).toContainText('Preview only');
     await expect.poll(() => feature.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    await page.getByLabel('Scenario setup strategy').selectOption('balanced');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('balanced');
     await expect(page.locator('#adv-goals-panel')).toBeVisible();
   });
 
@@ -147,11 +147,11 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('keeps variable overrides and flow timing collapsed and follows the scenario timeframe by default', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('business');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('business');
     const feature = page.locator('[data-business-model]');
     const scenario = await currentScenario(page);
     await feature.getByRole('button', { name: 'Add variable', exact: true }).click();
-    const overrides = feature.getByLabel('Monthly overrides (optional)');
+    const overrides = feature.getByLabel('Monthly overrides (optional)', { exact: true });
     await expect(overrides).toBeHidden();
     await feature.getByRole('button', { name: 'Monthly overrides', exact: true }).click();
     await overrides.fill('2026-02=8');
@@ -160,9 +160,9 @@ test.describe('Goal Workshop browser functionality', () => {
 
     await feature.getByRole('button', { name: 'Add cost', exact: true }).click();
     const flow = feature.getByRole('group', { name: 'Flow 1', exact: true });
-    const start = flow.getByLabel('First activity date');
-    const end = flow.getByLabel('Last activity date');
-    const delay = flow.getByLabel('Payment delay (whole months)');
+    const start = flow.getByLabel('First activity date', { exact: true });
+    const end = flow.getByLabel('Last activity date', { exact: true });
+    const delay = flow.getByLabel('Payment delay (whole months)', { exact: true });
     await expect(start).toBeHidden();
     await expect(end).toBeHidden();
     await expect(delay).toBeHidden();
@@ -194,7 +194,7 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('tests, filters and previews variable combinations across an operating break-even window', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('business');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('business');
     const feature = page.locator('[data-business-model]');
     await feature.getByRole('button', { name: 'Business cash account', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /Add new account/ }).click();
@@ -202,36 +202,36 @@ test.describe('Goal Workshop browser functionality', () => {
     await accountModal.getByLabel('Name', { exact: true }).fill('Break-even test cash');
     await accountModal.getByRole('button', { name: 'Use Account', exact: true }).click();
     await expect(feature.getByRole('button', { name: 'Business cash account', exact: true })).toContainText('Break-even test cash');
-    await feature.getByLabel('Minimum business closing cash (optional)').fill('0');
+    await feature.getByLabel('Minimum business closing cash (optional)', { exact: true }).fill('0');
     await feature.getByRole('button', { name: 'Owner cash account (optional)', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /^Checking\b/ }).click();
 
     for (const [index, name, value] of [[0, 'Customers', '2'], [1, 'Monthly fee', '50']]) {
       await feature.getByRole('button', { name: 'Add variable', exact: true }).click();
-      await feature.getByLabel('Variable name').nth(index).fill(name);
-      await feature.getByLabel('Default value').nth(index).fill(value);
+      await feature.getByLabel('Variable name', { exact: true }).nth(index).fill(name);
+      await feature.getByLabel('Default value', { exact: true }).nth(index).fill(value);
     }
     await feature.getByRole('button', { name: 'Add revenue', exact: true }).click();
     const revenue = feature.getByRole('group', { name: 'Flow 1', exact: true });
-    await revenue.getByLabel('Flow name').fill('Customer fees');
-    await revenue.getByLabel('Calculation').selectOption('volume');
-    await revenue.getByLabel('Quantity variable').selectOption({ label: 'Customers' });
-    await revenue.getByLabel('Rate or amount variable').selectOption({ label: 'Monthly fee' });
+    await revenue.getByLabel('Flow name', { exact: true }).fill('Customer fees');
+    await revenue.getByLabel('Calculation', { exact: true }).selectOption('volume');
+    await revenue.getByLabel('Quantity variable', { exact: true }).selectOption({ label: 'Customers' });
+    await revenue.getByLabel('Rate or amount variable', { exact: true }).selectOption({ label: 'Monthly fee' });
     await feature.getByRole('button', { name: 'Add cost', exact: true }).click();
     const cost = feature.getByRole('group', { name: 'Flow 2', exact: true });
-    await cost.getByLabel('Flow name').fill('Fixed expense');
+    await cost.getByLabel('Flow name', { exact: true }).fill('Fixed expense');
     await cost.getByLabel('Amount', { exact: true }).fill('150');
 
     await feature.getByRole('button', { name: 'Add test variable' }).click();
     for (const [index, label, start, end, step] of [[1, 'Customers', '2', '3', '1'], [2, 'Monthly fee', '50', '100', '50']]) {
       const range = feature.getByRole('group', { name: `Test range ${index}`, exact: true });
-      await range.getByLabel('Variable to test').selectOption({ label });
-      await range.getByLabel('Test from').fill(start);
-      await range.getByLabel('Test to').fill(end);
-      await range.getByLabel('Test step').fill(step);
+      await range.getByLabel('Variable to test', { exact: true }).selectOption({ label });
+      await range.getByLabel('Test from', { exact: true }).fill(start);
+      await range.getByLabel('Test to', { exact: true }).fill(end);
+      await range.getByLabel('Test step', { exact: true }).fill(step);
     }
-    await feature.getByLabel('Break-even check').selectOption('ending');
-    await feature.getByLabel('Break-even balance').fill('0');
+    await feature.getByLabel('Break-even check', { exact: true }).selectOption('ending');
+    await feature.getByLabel('Break-even balance', { exact: true }).fill('0');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/3 of 4 combinations meet break-even/)).toBeVisible();
     const comparison = feature.getByRole('table', { name: 'Compare test values' });
@@ -250,11 +250,11 @@ test.describe('Goal Workshop browser functionality', () => {
     await waitForScenario(page, scenario => scenario.planning.businessModel?.testRanges.length === 2 &&
       scenario.planning.businessModel.breakEven.threshold === '0');
     await page.reload();
-    await expect(feature.getByLabel('Break-even check')).toHaveValue('ending');
+    await expect(feature.getByLabel('Break-even check', { exact: true })).toHaveValue('ending');
     await expect(feature.getByRole('group', { name: 'Test range 2', exact: true })).toBeVisible();
 
     const firstRange = feature.getByRole('group', { name: 'Test range 1', exact: true });
-    await firstRange.getByLabel('Test to').fill('31');
+    await firstRange.getByLabel('Test to', { exact: true }).fill('31');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/59 of 60 combinations meet break-even/)).toBeVisible();
     await expect(comparison.getByRole('row')).toHaveCount(51);
@@ -265,14 +265,14 @@ test.describe('Goal Workshop browser functionality', () => {
     await expect(feature.getByRole('table', { name: 'Monthly cash flow and projected closing balances' }).getByRole('row')).toHaveCount(13);
     await expect(comparison.getByRole('columnheader', { name: 'Ending business cash', exact: true })).toHaveCount(0);
 
-    await feature.getByLabel('Meets break-even only').check();
+    await feature.getByLabel('Meets break-even only', { exact: true }).check();
     await expect(feature.getByText('Showing 1–50 of 59 combinations.')).toBeVisible();
     await expect(comparison).not.toContainText('Short by');
-    await feature.getByLabel('Sort results').selectOption({ label: 'Break-even result: high to low' });
+    await feature.getByLabel('Sort results', { exact: true }).selectOption({ label: 'Break-even result: high to low' });
     const firstResult = comparison.getByRole('row').nth(1);
     await expect(firstResult.getByRole('cell').nth(0)).toHaveText('31');
     await expect(firstResult.getByRole('cell').nth(1)).toHaveText('100');
-    const sortControls = feature.getByLabel('Sort results');
+    const sortControls = feature.getByLabel('Sort results', { exact: true });
     const columnNames = await comparison.getByRole('columnheader').getByRole('button').allTextContents();
     for (const column of columnNames) {
       await expect(sortControls.locator('option', { hasText: `${column}: low to high` })).toHaveCount(1);
@@ -289,7 +289,7 @@ test.describe('Goal Workshop browser functionality', () => {
       await expect(firstResult.getByRole('cell').nth(0)).toHaveText('31');
       await expect(firstResult.getByRole('cell').nth(1)).toHaveText('100');
     }
-    await feature.getByLabel('Sort results').selectOption({ label: 'Monthly fee: low to high' });
+    await feature.getByLabel('Sort results', { exact: true }).selectOption({ label: 'Monthly fee: low to high' });
     await expect(firstResult.getByRole('cell').nth(0)).toHaveText('3');
     await expect(firstResult.getByRole('cell').nth(1)).toHaveText('50');
     await feature.getByRole('button', { name: 'Next results', exact: true }).click();
@@ -318,47 +318,47 @@ test.describe('Goal Workshop browser functionality', () => {
     await expect(feature.getByText(/Scheduled operating receipts minus operating payments/)).toBeVisible();
     await feature.getByRole('button', { name: 'Clear column filters' }).click();
     await expect(feature.getByText('Showing 1–50 of 59 combinations.')).toBeVisible();
-    await expect(feature.getByLabel('Meets break-even only')).toBeChecked();
+    await expect(feature.getByLabel('Meets break-even only', { exact: true })).toBeChecked();
 
-    await expect(feature.getByLabel('Window start month')).toHaveValue('2026-01');
-    await expect(feature.getByLabel('Window length')).toHaveValue('1');
-    await feature.getByLabel('Window start month').selectOption('2026-02');
-    await feature.getByLabel('Window length').selectOption('3');
-    await feature.getByLabel('Break-even balance').fill('1000000000');
+    await expect(feature.getByLabel('Window start month', { exact: true })).toHaveValue('2026-01');
+    await expect(feature.getByLabel('Window length', { exact: true })).toHaveValue('1');
+    await feature.getByLabel('Window start month', { exact: true }).selectOption('2026-02');
+    await feature.getByLabel('Window length', { exact: true }).selectOption('3');
+    await feature.getByLabel('Break-even balance', { exact: true }).fill('1000000000');
     await feature.getByRole('button', { name: 'Add financing payment', exact: true }).click();
     const repayment = feature.getByRole('group', { name: 'Flow 3', exact: true });
-    await repayment.getByLabel('Flow name').fill('Financing repayment');
-    await expect(repayment.getByLabel('Flow type')).toHaveValue('repayment');
-    await repayment.getByLabel('Frequency').selectOption('once');
+    await repayment.getByLabel('Flow name', { exact: true }).fill('Financing repayment');
+    await expect(repayment.getByLabel('Flow type', { exact: true })).toHaveValue('repayment');
+    await repayment.getByLabel('Frequency', { exact: true }).selectOption('once');
     await repayment.getByLabel('Amount', { exact: true }).fill('300');
     await repayment.getByRole('button', { name: 'Timing · Scenario timeframe' }).click();
-    await repayment.getByLabel('Activity date').fill('2026-04-01');
-    await firstRange.getByLabel('Test to').fill('3');
+    await repayment.getByLabel('Activity date', { exact: true }).fill('2026-04-01');
+    await firstRange.getByLabel('Test to', { exact: true }).fill('3');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/3 of 4 combinations meet break-even.*2026-02 to 2026-04.*repayments excluded/)).toBeVisible();
     await expect(feature.getByText(/Cash balance check:.*Short by/)).toBeVisible();
-    await feature.getByLabel('Include financing repayments').check();
+    await feature.getByLabel('Include financing repayments', { exact: true }).check();
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/1 of 4 combinations meet break-even.*2026-02 to 2026-04.*repayments included/)).toBeVisible();
-    await feature.getByLabel('Meets break-even only').check();
+    await feature.getByLabel('Meets break-even only', { exact: true }).check();
     await expect(comparison.getByRole('button', { name: 'Preview Customers: 3 · Monthly fee: 100', exact: true })).toBeVisible();
 
-    await feature.getByLabel('Window start month').selectOption('2026-12');
+    await feature.getByLabel('Window start month', { exact: true }).selectOption('2026-12');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByRole('status')).toContainText('full months inside the scenario timeframe');
-    await feature.getByLabel('Window start month').selectOption('2026-02');
+    await feature.getByLabel('Window start month', { exact: true }).selectOption('2026-02');
 
     const secondRange = feature.getByRole('group', { name: 'Test range 2', exact: true });
-    await firstRange.getByLabel('Objective').selectOption('minimize');
-    await secondRange.getByLabel('Objective').selectOption('minimize');
+    await firstRange.getByLabel('Objective', { exact: true }).selectOption('minimize');
+    await secondRange.getByLabel('Objective', { exact: true }).selectOption('minimize');
     await repayment.getByLabel('Amount', { exact: true }).fill('1000');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
-    await feature.getByLabel('Meets break-even only').check();
+    await feature.getByLabel('Meets break-even only', { exact: true }).check();
     await expect(feature.getByText('No combinations meet the break-even condition.')).toBeVisible();
     await expect(comparison.locator('tbody tr')).toHaveCount(0);
     await expect(feature.getByText('No tested combination meets break-even.', { exact: false })).toBeVisible();
 
-    await feature.getByLabel('Include financing repayments').uncheck();
+    await feature.getByLabel('Include financing repayments', { exact: true }).uncheck();
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/Priority: Minimize Customers → Minimize Monthly fee/)).toBeVisible();
     await expect(feature.getByText(/Customers: 2 · Monthly fee: 100 · .* net\./)).toBeVisible();
@@ -368,16 +368,16 @@ test.describe('Goal Workshop browser functionality', () => {
     await expect(feature.getByText(/Monthly fee: 50 · Customers: 3 · .* net\./)).toBeVisible();
     await feature.getByRole('button', { name: 'Preview best combination' }).click();
     await expect(feature.getByRole('heading', { name: 'Preview · Monthly fee: 50 · Customers: 3' })).toBeVisible();
-    await firstRange.getByLabel('Objective').selectOption('maximize');
+    await firstRange.getByLabel('Objective', { exact: true }).selectOption('maximize');
     await feature.getByRole('button', { name: 'Test range', exact: true }).click();
     await expect(feature.getByText(/Monthly fee: 100 · Customers: 2 · .* net\./)).toBeVisible();
     await feature.getByRole('button', { name: 'Save setup' }).click();
     await waitForScenario(page, scenario => scenario.planning.businessModel?.testRanges[0]?.objective === 'maximize');
     await page.reload();
-    await expect(firstRange.getByLabel('Objective')).toHaveValue('maximize');
-    await expect(secondRange.getByLabel('Objective')).toHaveValue('minimize');
+    await expect(firstRange.getByLabel('Objective', { exact: true })).toHaveValue('maximize');
+    await expect(secondRange.getByLabel('Objective', { exact: true })).toHaveValue('minimize');
 
-    await secondRange.getByLabel('Test to').fill('1000000');
+    await secondRange.getByLabel('Test to', { exact: true }).fill('1000000');
     const run = feature.getByRole('button', { name: 'Test range', exact: true });
     await run.click();
     await expect(feature.getByRole('status')).toContainText(/Testing .* combinations/);
@@ -401,9 +401,9 @@ test.describe('Goal Workshop browser functionality', () => {
     await page.reload();
     const feature = page.locator('[data-business-model]');
     const flow = feature.getByRole('group', { name: 'Flow 1', exact: true });
-    await expect(flow.getByLabel('Flow name')).toHaveValue('Service receipts');
+    await expect(flow.getByLabel('Flow name', { exact: true })).toHaveValue('Service receipts');
     await expect(feature.getByRole('group', { name: 'Flow 2', exact: true })).toHaveCount(0);
-    await expect(flow.getByLabel('Flow type').locator('option[value="investment"]')).toHaveCount(0);
+    await expect(flow.getByLabel('Flow type', { exact: true }).locator('option[value="investment"]')).toHaveCount(0);
     await expect(feature.getByText(/Previously saved startup and investment flows are retained/)).toBeVisible();
     await feature.getByRole('button', { name: 'Preview projections', exact: true }).click();
     const january = feature.getByRole('table', { name: 'Monthly cash flow and projected closing balances' })
@@ -411,31 +411,31 @@ test.describe('Goal Workshop browser functionality', () => {
     await expect(january.getByRole('cell').last()).toContainText('100');
     await feature.getByText('Review proposed Plan Rules (1)', { exact: true }).click();
     await expect(feature.getByRole('table', { name: 'Proposed account movements' })).not.toContainText('Legacy setup purchase');
-    await flow.getByLabel('Flow name').fill('Updated service receipts');
+    await flow.getByLabel('Flow name', { exact: true }).fill('Updated service receipts');
     await feature.getByRole('button', { name: 'Save setup', exact: true }).click();
     await waitForScenario(page, saved => saved.planning.businessModel.flows.some(row => row.name === 'Updated service receipts') &&
       saved.planning.businessModel.flows.some(row => row.kind === 'investment' && row.rate === '500'));
   });
 
   test('keeps zero-activity cases out of passing results and break-even recommendations', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('business');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('business');
     const feature = page.locator('[data-business-model]');
     await feature.getByRole('button', { name: 'Business cash account', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /^Checking\b/ }).click();
     await feature.getByRole('button', { name: 'Add variable', exact: true }).click();
-    await feature.getByLabel('Variable name').fill('Operating amount');
-    await feature.getByLabel('Default value').fill('100');
+    await feature.getByLabel('Variable name', { exact: true }).fill('Operating amount');
+    await feature.getByLabel('Default value', { exact: true }).fill('100');
     for (const [index, kind, name] of [[1, 'revenue', 'Receipts'], [2, 'cost', 'Expenses']]) {
       await feature.getByRole('button', { name: `Add ${kind}`, exact: true }).click();
       const flow = feature.getByRole('group', { name: `Flow ${index}`, exact: true });
-      await flow.getByLabel('Flow name').fill(name);
-      await flow.getByLabel('Rate or amount variable').selectOption({ label: 'Operating amount' });
+      await flow.getByLabel('Flow name', { exact: true }).fill(name);
+      await flow.getByLabel('Rate or amount variable', { exact: true }).selectOption({ label: 'Operating amount' });
     }
-    await feature.getByLabel('Variable to test').selectOption({ label: 'Operating amount' });
-    await feature.getByLabel('Test from').fill('0');
-    await feature.getByLabel('Test to').fill('100');
-    await feature.getByLabel('Test step').fill('100');
-    await feature.getByLabel('Objective').selectOption('minimize');
+    await feature.getByLabel('Variable to test', { exact: true }).selectOption({ label: 'Operating amount' });
+    await feature.getByLabel('Test from', { exact: true }).fill('0');
+    await feature.getByLabel('Test to', { exact: true }).fill('100');
+    await feature.getByLabel('Test step', { exact: true }).fill('100');
+    await feature.getByLabel('Objective', { exact: true }).selectOption('minimize');
     const run = feature.getByRole('button', { name: 'Test range', exact: true });
     await run.click();
     const grid = feature.getByRole('table', { name: 'Compare test values' });
@@ -444,32 +444,32 @@ test.describe('Goal Workshop browser functionality', () => {
     await expect(grid.locator('tbody')).toContainText('Meets target');
     await feature.getByRole('button', { name: 'Preview best combination' }).click();
     await expect(feature.getByRole('heading', { name: 'Preview · Operating amount: 100' })).toBeVisible();
-    await feature.getByLabel('Meets break-even only').check();
+    await feature.getByLabel('Meets break-even only', { exact: true }).check();
     await expect(grid.locator('tbody tr')).toHaveCount(1);
     await expect(grid.locator('tbody')).not.toContainText('No operating activity');
-    await feature.getByLabel('Meets break-even only').uncheck();
-    await grid.getByLabel('Filter Break-even result').selectOption('inactive');
+    await feature.getByLabel('Meets break-even only', { exact: true }).uncheck();
+    await grid.getByLabel('Filter Break-even result', { exact: true }).selectOption('inactive');
     await feature.getByRole('button', { name: 'Apply column filters' }).click();
     await expect(grid.locator('tbody tr')).toHaveCount(1);
     await expect(grid.locator('tbody')).toContainText('No operating activity');
-    await feature.getByLabel('Test to').fill('0');
+    await feature.getByLabel('Test to', { exact: true }).fill('0');
     await run.click();
     await expect(feature.getByText(/No tested combination meets break-even/)).toBeVisible();
     await expect(feature.getByRole('button', { name: 'Preview best combination' })).toHaveCount(0);
   });
 
   test('creates and selects a new business account without losing unsaved Workshop inputs', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('business');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('business');
     const feature = page.locator('[data-business-model]');
     await feature.getByRole('button', { name: 'Add revenue', exact: true }).click();
-    await feature.getByLabel('Flow name').fill('Unsaved revenue flow');
+    await feature.getByLabel('Flow name', { exact: true }).fill('Unsaved revenue flow');
     await feature.getByRole('button', { name: 'Counterparty account', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /Add new account/ }).click();
     await page.locator('.modal-quick-account').getByLabel('Name', { exact: true }).fill('New workshop counterparty');
     await page.getByRole('button', { name: 'Use Account', exact: true }).click();
     await expect(feature.getByRole('button', { name: 'Counterparty account', exact: true }))
       .toContainText('New workshop counterparty');
-    await expect(feature.getByLabel('Flow name')).toHaveValue('Unsaved revenue flow');
+    await expect(feature.getByLabel('Flow name', { exact: true })).toHaveValue('Unsaved revenue flow');
     await feature.getByRole('button', { name: 'Business cash account', exact: true }).click();
     await expect(page.locator('.selection-dialog').getByRole('option', { name: /^New workshop counterparty/ })).toBeVisible();
     await page.locator('.selection-dialog').getByRole('button', { name: 'Close', exact: true }).click();
@@ -481,13 +481,13 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('creates a Goal Contribution account with its amount and date in the same picker', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('goal-contribution');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('goal-contribution');
     await page.getByRole('button', { name: 'Goal Account', exact: true }).click();
     await page.locator('.selection-dialog').getByRole('option', { name: /Add new account/ }).click();
     const modal = page.locator('.modal-quick-account');
     await modal.getByLabel('Name', { exact: true }).fill('New savings target');
-    await modal.getByLabel('Goal Amount').fill('1500');
-    await modal.getByLabel('Goal Date').fill('2026-12-15');
+    await modal.getByLabel('Goal Amount', { exact: true }).fill('1500');
+    await modal.getByLabel('Goal Date', { exact: true }).fill('2026-12-15');
     await modal.getByRole('button', { name: 'Use Account', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Goal Account', exact: true })).toContainText('New savings target');
     await waitForScenario(page, scenario => scenario.accounts.some(account =>
@@ -546,7 +546,7 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('offers and persists all four solver strategies', async ({ page }) => {
-    const selector = page.getByLabel('Scenario setup strategy');
+    const selector = page.getByLabel('Scenario setup strategy', { exact: true });
     await expect(selector.locator('option')).toHaveCount(6);
 
     const strategies = [
@@ -570,7 +570,7 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('persists avalanche strategy and a contractual goal minimum', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('avalanche');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('avalanche');
     await waitForScenario(page, (scenario) =>
       scenario.advancedGoalSettings.strategy === 'avalanche' &&
       scenario.advancedGoalSettings.allocationStrategy === 'cascade' &&
@@ -582,8 +582,8 @@ test.describe('Goal Workshop browser functionality', () => {
 
     const goalCard = page.locator('#adv-goals-panel .grid-summary-card').first();
     await goalCard.locator('.grid-summary-card-summary').click();
-    await goalCard.getByLabel('Contractual Minimum / Month').fill('125');
-    await goalCard.getByLabel('Contractual Minimum / Month').blur();
+    await goalCard.getByLabel('Contractual Minimum / Month', { exact: true }).fill('125');
+    await goalCard.getByLabel('Contractual Minimum / Month', { exact: true }).blur();
 
     await waitForScenario(page, (scenario) =>
       Number(scenario.advancedGoalSettings.goals[0].minimumMonthlyAmount) === 125,
@@ -663,7 +663,7 @@ test.describe('Goal Workshop browser functionality', () => {
   });
 
   test('refreshes simple Generate Plan after an account goal input changes', async ({ page }) => {
-    await page.getByLabel('Scenario setup strategy').selectOption('goal-contribution');
+    await page.getByLabel('Scenario setup strategy', { exact: true }).selectOption('goal-contribution');
 
     const goalOption = page.locator('#goal-account-select option[value="2"]');
     await expect(goalOption).toBeAttached();

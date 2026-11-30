@@ -18,6 +18,8 @@ import { notifyError, notifySuccess } from '../../../shared/notifications.js';
 import { formatCurrency } from '../../../shared/format-utils.js';
 import { solveAdvancedGoals } from '../../../domain/utils/advanced-goal-solver.js?v=20260901-strategy-matrix-35';
 import { createModal } from '../modals/modal-factory.js';
+import { installFieldNotes } from '../widgets/field-notes.js';
+import { openScenarioNotes } from '../modals/scenario-notes-modal.js';
 import { syncSelectionDialog } from '../widgets/account-selector-filter.js?v=20260901-account-group-filter-42';
 import { createScenarioAccountSelectors } from '../widgets/scenario-account-select.js?v=workshop-accounts-1';
 import { renderBusinessModel } from './forecast-business-model.js?v=workshop-pause-range-1';
@@ -621,7 +623,12 @@ async function loadAdvancedGoalSolverSection({
       f.className = 'grid-summary-field' + (full ? ' form-field--full' : '');
       const lbl = document.createElement('label');
       lbl.className = 'grid-summary-label'; lbl.textContent = label;
-      f.appendChild(lbl); f.appendChild(el); return f;
+      f.appendChild(lbl); f.appendChild(el);
+      const key = { Type: 'type', Account: 'accountId', Amount: 'amount' }[label] || 'settings';
+      installFieldNotes(f, { scenarioId: scenario.id, kind: 'scenario', fields: {
+        [label]: `advancedGoalSettings.constraints.${row.type}.account_${row.accountId || 'none'}.${key}`
+      } }).catch(error => notifyError(error.message));
+      return f;
     };
 
     const accountField = makeCField('Account', accountSelect);
@@ -788,7 +795,14 @@ async function loadAdvancedGoalSolverSection({
         el.id = `adv-goal-${idx}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
       }
       lbl.htmlFor = el.id;
-      f.appendChild(lbl); f.appendChild(el); return f;
+      f.appendChild(lbl); f.appendChild(el);
+      const key = { Priority: 'priority', Account: 'accountId', Type: 'type', Target: 'targetAmount',
+        Delta: 'deltaAmount', Floor: 'floorAmount', 'Minimum monthly': 'minimumMonthlyAmount',
+        'Start date': 'startDate', 'End date': 'endDate' }[label] || label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      installFieldNotes(f, { scenarioId: scenario.id, kind: 'scenario', fields: {
+        [label]: `advancedGoalSettings.goals.goal_${row.id}.${key}`
+      } }).catch(error => notifyError(error.message));
+      return f;
     };
 
     const targetField = makeGField('Target', targetInput);
@@ -1142,9 +1156,10 @@ export async function loadGeneratePlanSection(options) {
     await renderGoalPlanSection({ ...options, onAccountsCreated });
   }
   if (!active()) return;
-  const bar = document.createElement('label');
+  const bar = document.createElement('div');
   bar.className = 'business-row-heading workshop-strategy-selector';
-  bar.append('Strategy');
+  const strategyLabel = document.createElement('span'); strategyLabel.className = 'control-label';
+  strategyLabel.textContent = 'Strategy'; bar.append(strategyLabel);
   const select = document.createElement('select');
   select.className = 'input-select';
   select.setAttribute('aria-label', 'Scenario setup strategy');
@@ -1168,6 +1183,14 @@ export async function loadGeneratePlanSection(options) {
     }
   });
   bar.append(select);
+  installFieldNotes(bar, { scenarioId: scenario.id, kind: 'scenario', fields: { Strategy: 'planning.workshopStrategy' } })
+    .catch(error => notifyError(error.message));
+  const notes = document.createElement('button'); notes.type = 'button'; notes.className = 'icon-btn';
+  notes.textContent = 'Setup notes';
+  notes.addEventListener('click', () => openScenarioNotes({ scenarioId: scenario.id, initialTarget: {
+    kind: 'scenario', id: null, field: 'planning'
+  } }).catch(error => notifyError(error.message)));
+  bar.append(notes);
   container.querySelector(':scope > .workshop-strategy-selector')?.remove();
   container.prepend(bar);
 }

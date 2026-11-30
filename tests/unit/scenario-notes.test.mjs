@@ -87,3 +87,18 @@ test('generated occurrence notes become unavailable if their rule schedule moves
   s.transactions.find(row => row.id === 1002).recurrence.startDate = '2026-02-10';
   assert.equal(noteTargetInfo(s, target).exists, false);
 });
+
+test('Workshop flow field links use retained identities, not row positions or names', () => {
+  const data = fixture(), s = data.scenarios[0];
+  s.planning.businessModel = { flows: [
+    { id: 'first', name: 'Rent', kind: 'cost', model: 'fixed', rate: '200' },
+    { id: 'second', name: 'Fees', kind: 'cost', model: 'fixed', rate: '100' }
+  ] };
+  const target = { kind: 'scenario', id: null, field: 'planning.businessModel.flows.flow_second.rate' };
+  const next = sanitizeAppDataForWrite(data).scenarios[0];
+  next.planning.businessModel.flows.reverse();
+  assert.equal(noteTargetInfo(next, target).exists, true);
+  assert.match(noteTargetInfo(next, target).label, /Fees/);
+  next.planning.businessModel.flows = next.planning.businessModel.flows.filter(flow => flow.id !== 'second');
+  assert.equal(noteTargetInfo(next, target).exists, false);
+});

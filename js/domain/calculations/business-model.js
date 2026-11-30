@@ -51,6 +51,7 @@ export function normalizeBusinessModel(raw = {}) {
       overrides: string(variable.overrides, 2400)
     })),
     flows: fromList(model.flows, 80, flow => ({
+      ...(flow.id ? { id: string(flow.id) } : {}),
       name: string(flow.name),
       // Preserve old drafts without treating a retired startup entry as revenue.
       kind: flow.kind === 'investment' ? 'investment' : pick(flow.kind, BUSINESS_FLOW_KINDS, 'revenue'),

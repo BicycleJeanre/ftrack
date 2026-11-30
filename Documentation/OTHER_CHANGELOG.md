@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Added the missing Scenario Setup note pencils for Workshop business and solver
+  fields, plus Setup notes. Flow field links retain identity across reordering;
+  opening notes preserves unsaved Workshop input values.
+
 - Aligned the Firebase Firestore write rules with schemaVersion 45 so current
   workspaces can sync, with regression coverage for future schema/rules drift.
 
