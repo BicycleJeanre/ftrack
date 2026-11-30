@@ -34,10 +34,16 @@ their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
 
-Schema-48 working notes are implemented on `dev` but **not deployed** as part of
-the notes request. Production remains on schema 47 until a separately approved
-promotion publishes the matching application and rules. No financial documents
-or authentication settings were changed while implementing notes.
+On 2026-11-30, following explicit approval to promote to main, schema-48 working
+notes (`eb6a778`) were fast-forwarded from `dev` to `main` and published at
+`https://bicyclejeanre.github.io/ftrack/pages/ftrack.html`. GitHub Pages run
+`46388444812` completed successfully. Live SHA-256 comparisons matched the
+promoted schema helper, dashboard controller, and scenario-notes modal.
+The matching schema-48 Firestore rules compiled and released successfully to
+`ftrack-f7c0b` before the application promotion. Owner-only access and immutable
+snapshots remain unchanged; no financial documents or authentication users were
+modified. Refresh older tabs before syncing, review the schema upgrade when
+prompted, and use Notes beside the dashboard reminder controls.
 
 Development verification (2026-11-30): 262 unit tests passed, one existing
 Firestore-emulator test skipped pending Java; all 172 browser tests passed;
