@@ -25,3 +25,10 @@
 
 /* 6. Utility Classes - Flexbox, Spacing, Display, Responsive */
 @import url('./partials/utilities.css');
+/* Shared Virtual allocation manager: compact desktop fields, phone reflow. */
+.virtual-budget-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.virtual-accounts-modal { max-height: 92vh; overflow: auto; }
+.virtual-accounts-modal section { margin-block: 16px; }
+.virtual-accounts-modal input, .virtual-accounts-modal select { width: 100%; min-width: 0; }
+.virtual-accounts-modal .tabulator-row:nth-child(even) { background: rgba(127,127,127,.08); }
+.status-partial { color: var(--accent-color, #00c9e8); }

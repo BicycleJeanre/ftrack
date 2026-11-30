@@ -11,7 +11,7 @@ globalThis.fetch = async () => ({ text: async () => lookup });
 test('every allowlisted command resolves to an existing manager, never agent-supplied code', async () => {
   const paths = { Scenario: 'managers/scenario-manager.js', Account: 'managers/account-manager.js',
     Occurrence: 'managers/occurrence-manager.js', Variant: 'managers/period-variant-manager.js',
-    Statement: 'services/statement-service.js', Projection: '../domain/calculations/projection-engine.js' };
+    Statement: 'services/statement-service.js', Virtual: 'managers/virtual-budget-manager.js', Projection: '../domain/calculations/projection-engine.js' };
   for (const [manager, method] of Object.values(AGENT_COMMANDS)) {
     if (manager === 'Upgrade') continue;
     const module = await import(new URL('../../js/app/' + paths[manager], import.meta.url));

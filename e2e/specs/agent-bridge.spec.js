@@ -5,16 +5,27 @@ const path = require('node:path');
 
 test.describe('Local MCP app bridge', () => {
   let broker;
+  let brokerPort;
   test.beforeAll(async ({ baseURL }) => {
     const { createAgentBroker } = await import(pathToFileURL(path.resolve('scripts/lib/ftrack-agent-broker.mjs')));
-    broker = createAgentBroker({ origins: [new URL(baseURL).origin] });
+    // Never take over the user's running local MCP helper. Reserve a test-only
+    // loopback port, then route only this isolated browser's requests to it.
+    const probe = require('node:net').createServer();
+    await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+    brokerPort = probe.address().port;
+    await new Promise(resolve => probe.close(resolve));
+    broker = createAgentBroker({ port: brokerPort, origins: [new URL(baseURL).origin] });
     await new Promise((resolve, reject) => {
       broker.server.once('error', reject);
-      broker.server.listen(17865, '127.0.0.1', resolve);
+      broker.server.listen(brokerPort, '127.0.0.1', resolve);
     });
   });
   test.afterAll(() => broker?.close());
   test('pairs, prepares in isolation, gates writes, applies once, refreshes, rejects stale edits and disconnects', async ({ page }) => {
+    await page.route('http://127.0.0.1:17865/**', async route => {
+      const target = new URL(route.request().url()); target.port = String(brokerPort);
+      const response = await route.fetch({ url: target.href }); await route.fulfill({ response });
+    });
     await gotoFTrack(page);
     const before = await currentScenario(page);
     await page.getByRole('button', { name: 'Agent connection', exact: true }).click();

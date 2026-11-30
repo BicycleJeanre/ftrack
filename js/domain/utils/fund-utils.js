@@ -3,6 +3,7 @@
 
 import { formatDateOnly, parseDateOnly } from '../../shared/date-utils.js';
 import { resolveScenarioOccurrences } from '../queries/resolve-scenario-occurrences.js';
+import { accountBehaviorAt } from '../calculations/virtual-budget.js';
 import { normalizeCanonicalTransaction, transformTransactionToRows } from '../../ui/transforms/transaction-row-transformer.js';
 
 function safeNumber(value) {
@@ -97,12 +98,12 @@ function buildResolvedFlowOccurrences({
   });
 
   return occurrences
-    .filter((occurrence) => occurrence.isIncludedInForecast && occurrence.validForProjection)
+    .filter((occurrence) => occurrence.isIncludedInForecast && occurrence.validForProjection && !occurrence.excludeFromUnscopedTotals)
     .map((occurrence) => normalizeCanonicalTransaction({
       id: occurrence.occurrenceKey,
       primaryAccountId: occurrence.primaryAccountId,
       secondaryAccountId: occurrence.secondaryAccountId,
-      transactionTypeId: occurrence.transactionTypeId,
+      transactionTypeId: occurrence.forecastAmount < 0 ? (occurrence.transactionTypeId === 1 ? 2 : 1) : occurrence.transactionTypeId,
       amount: occurrence.forecastAmount,
       plannedAmount: occurrence.forecastAmount,
       actualAmount: null,
@@ -168,8 +169,12 @@ export function getBalanceAsOf({ account, projectionsIndex, asOfDate = null }) {
 export function computeNav({ accounts = [], projectionsIndex, asOfDate = null }) {
   // Standard NAV: assets - liabilities.
   // Use absolute value for liability balances so NAV decreases regardless of sign convention.
-  const assets = accounts.filter(a => getAccountTypeId(a) === 1); // Asset ID
-  const liabilities = accounts.filter(a => getAccountTypeId(a) === 2); // Liability ID
+  const financialAccounts = accounts.filter(a => {
+    const date = asOfDate ? formatDateOnly(asOfDate) : projectionsIndex?.byAccountId?.get?.(a.id)?.at(-1)?.date;
+    return date ? accountBehaviorAt(a, date) !== 'virtual' : a.behavior !== 'virtual';
+  });
+  const assets = financialAccounts.filter(a => getAccountTypeId(a) === 1); // Asset ID
+  const liabilities = financialAccounts.filter(a => getAccountTypeId(a) === 2); // Liability ID
 
   const totalAssets = assets.reduce(
     (sum, a) => sum + safeNumber(getBalanceAsOf({ account: a, projectionsIndex, asOfDate })),
@@ -282,7 +287,7 @@ export function computeFixedSharesReport({
   asOfDate = null,
   fundSettings
 }) {
-  const equityAccounts = accounts.filter(a => getAccountTypeId(a) === 3); // Equity ID
+  const equityAccounts = accounts.filter(a => getAccountTypeId(a) === 3 && a.behavior !== 'virtual'); // Equity ID
   const totalShares = safeNumber(fundSettings?.totalShares);
   const sharesById = Object.fromEntries(equityAccounts.map(a => [a.id, 0]));
 
@@ -320,7 +325,7 @@ export function computeInvestorFlows({
   accounts = [],
   asOfDate = null
 }) {
-  const equityAccounts = accounts.filter(a => getAccountTypeId(a) === 3); // Equity ID
+  const equityAccounts = accounts.filter(a => getAccountTypeId(a) === 3 && a.behavior !== 'virtual'); // Equity ID
   const occurrences = buildResolvedFlowOccurrences({
     scenario,
     accounts,

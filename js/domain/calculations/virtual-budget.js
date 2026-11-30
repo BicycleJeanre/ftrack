@@ -165,6 +165,8 @@ export function resolveVirtualBudgets({ accounts = [], allocations = [], occurre
     let detailedPlan = 0;
     let actualSpending = 0;
     let detailCommitments = 0;
+    let actualDate = null;
+    const includeActualDate = (date) => { if (validDate(date) && (!actualDate || date > actualDate)) actualDate = date; };
     const sourceKeys = new Set();
     const addSource = (sourceKey) => {
       if (sourceKeys.has(sourceKey)) throw new Error('A source occurrence is counted more than once in a Virtual budget.');
@@ -174,6 +176,7 @@ export function resolveVirtualBudgets({ accounts = [], allocations = [], occurre
     childResults.forEach((child) => {
       detailedPlan += child.currentAllowance;
       actualSpending += child.actualSpending;
+      includeActualDate(child.actualDate);
       detailCommitments += child.remainingCommitments;
       child.sourceOccurrenceKeys.forEach(addSource);
     });
@@ -206,7 +209,10 @@ export function resolveVirtualBudgets({ accounts = [], allocations = [], occurre
       const sign = occurrence.transactionTypeId === 1 ? -1 : 1;
       if (occurrence.status === 'skipped') return;
       detailedPlan += sign * occurrence.plannedAmount;
-      if (occurrence.status === 'actual') actualSpending += sign * occurrence.actualAmount;
+      if (occurrence.status === 'actual') {
+        actualSpending += sign * occurrence.actualAmount;
+        includeActualDate(occurrence.actualDate || occurrence.scheduledDate);
+      }
       else detailCommitments += sign * occurrence.plannedAmount;
     });
     const currentAllowance = allocation.mode === 'fixed' ? allocation.allowance : Math.max(0, detailedPlan);
@@ -224,6 +230,7 @@ export function resolveVirtualBudgets({ accounts = [], allocations = [], occurre
       currentAllowance: money(currentAllowance),
       detailedPlannedSpending: money(detailedPlan),
       actualSpending: money(actualSpending),
+      actualDate,
       remainingAllowance: money(remainingAllowance),
       overAllocated: money(Math.max(0, detailedPlan - currentAllowance)),
       overspent: money(Math.max(0, actualSpending - currentAllowance)),

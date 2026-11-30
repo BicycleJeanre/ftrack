@@ -2,6 +2,7 @@
 // or mark projections stale; a snapshot is an isolated planning comparison.
 
 import * as DataStore from '../services/storage-service.js';
+import { resolveVariantVirtualBudgets } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 
 function clonePlain(value) {
   if (Array.isArray(value)) return value.map(clonePlain);
@@ -65,6 +66,9 @@ async function transact(scenarioId, mutate) {
   const data = await DataStore.transaction(async (appData) => {
     const scenario = findScenario(appData, scenarioId);
     result = await mutate(scenario);
+    for (const variant of scenario.planning.periodVariants) {
+      if (variant.virtualBudgetAllocations?.length) resolveVariantVirtualBudgets(scenario, variant);
+    }
     return appData;
   });
   return { data, scenario: findScenario(data, scenarioId), ...result };
@@ -92,6 +96,8 @@ export async function create(scenarioId, {
       endDate: String(endDate || ''),
       createdAt: now,
       updatedAt: now,
+      virtualBudgetAllocations: clonePlain((scenario.virtualBudgetAllocations || []).filter(entry =>
+        entry.startDate <= endDate && entry.endDate >= startDate)),
       occurrences: occurrences.map((item, index) => snapshotOccurrence(item, index, id))
     };
     scenario.planning.periodVariants.push(variant);
@@ -106,6 +112,21 @@ export async function remove(scenarioId, variantId) {
     );
     if (index < 0) throw new Error('The selected what-if snapshot no longer exists.');
     const [variant] = scenario.planning.periodVariants.splice(index, 1);
+    return { variant };
+  });
+}
+
+export async function updateVirtualBudget(scenarioId, variantId, allocationId, { mode, allowance } = {}) {
+  return transact(scenarioId, (scenario) => {
+    const variant = findVariant(scenario, variantId);
+    if (variant.virtualBudgetAllocations === undefined) {
+      variant.virtualBudgetAllocations = clonePlain(scenario.virtualBudgetAllocations || []);
+    }
+    const allocation = variant.virtualBudgetAllocations.find(entry => String(entry.id) === String(allocationId));
+    if (!allocation) throw new Error('Snapshot allocation not found.');
+    if (mode !== undefined) allocation.mode = mode;
+    if (allowance !== undefined) allocation.allowance = allowance;
+    variant.updatedAt = new Date().toISOString();
     return { variant };
   });
 }

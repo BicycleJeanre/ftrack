@@ -7,6 +7,7 @@ import { createGrid, refreshGridData, formatMoneyDisplay, formatNumberDisplay } 
 import * as ScenarioManager from '../../app/managers/scenario-manager.js';
 import * as AccountManager from '../../app/managers/account-manager.js';
 import * as TransactionManager from '../../app/managers/transaction-manager.js';
+import { accountBehaviorAt } from '../../domain/calculations/virtual-budget.js';
 import { openRecurrenceModal } from '../components/modals/recurrence-modal.js';
 import { openPeriodicChangeModal } from '../components/modals/periodic-change-modal.js?v=20260901-strategy-matrix-35';
 import { getPeriodicChangeDescription } from '../../domain/calculations/periodic-change-utils.js';
@@ -1795,9 +1796,10 @@ async function loadDebtSummaryCards(container, options = {}) {
   container.querySelectorAll(':scope > .empty-message').forEach((el) => el.remove());
 
   const getAccountTypeName = (account) => account?.type?.name || 'Unknown';
-  const filteredAccounts = summaryCardsAccountTypeFilter === 'All'
+  const filteredAccounts = (summaryCardsAccountTypeFilter === 'All'
     ? accounts
-    : accounts.filter(account => getAccountTypeName(account) === summaryCardsAccountTypeFilter);
+    : accounts.filter(account => getAccountTypeName(account) === summaryCardsAccountTypeFilter))
+    .filter(account => accountBehaviorAt(account, currentScenario.timeframe?.endDate || formatDateOnly(new Date())) !== 'virtual');
 
   if (!filteredAccounts.length) {
     let emptyMessage = container.querySelector(':scope > .empty-message');
@@ -2385,6 +2387,8 @@ async function loadGeneralSummaryCards(container, options = {}) {
   if (Number(generalSummaryAccountId) > 0) {
     filteredAccounts = filteredAccounts.filter((a) => Number(a.id) === Number(generalSummaryAccountId));
   }
+  filteredAccounts = filteredAccounts.filter(account => accountBehaviorAt(account,
+    currentScenario.timeframe?.endDate || formatDateOnly(new Date())) !== 'virtual');
 
   if (!filteredAccounts.length) {
     let emptyMessage = container.querySelector(':scope > .empty-message');

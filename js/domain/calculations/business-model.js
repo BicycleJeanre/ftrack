@@ -1,5 +1,6 @@
 // Scenario Setup compiles assumptions into the same rules used by Plan & Actuals.
 // It does not store rules, modify the scenario, or run a second balance engine.
+import { accountBehaviorAt } from './virtual-budget.js';
 export const BUSINESS_FLOW_KINDS = {
   revenue: 'Revenue', cost: 'Operating cost',
   funding: 'Funding received', repayment: 'Financing payment'
@@ -192,6 +193,8 @@ export function buildBusinessModelPlan(scenario, rawModel, override = null) {
   const accountIds = new Set((scenario.accounts || []).filter(account =>
     Number(account.id) > 0 && account.name !== 'Select Account').map(account => String(account.id)));
   if (!accountIds.has(model.cashAccountId)) throw new Error('Select a cash account to track in the preview.');
+  const cashAccount = scenario.accounts.find(account => String(account.id) === model.cashAccountId);
+  if (accountBehaviorAt(cashAccount, timeframe.endDate) === 'virtual') throw new Error('Select a Standard account for cash and break-even cash checks; a Virtual allowance is not cash.');
   if (model.ownerAccountId && (!accountIds.has(model.ownerAccountId) || model.ownerAccountId === model.cashAccountId)) {
     throw new Error('Select a different existing account for the owner cash preview.');
   }

@@ -2,6 +2,7 @@
 // Accounts grid loader extracted from forecast.js (no behavior change).
 
 import * as AccountManager from '../../../app/managers/account-manager.js';
+import { openVirtualAccountsModal } from '../modals/virtual-accounts-modal.js';
 import * as DataService from '../../../app/services/data-service.js';
 import { loadLookup } from '../../../app/services/lookup-service.js';
 import {
@@ -1462,6 +1463,12 @@ export async function loadAccountsGrid({
       controls.appendChild(inlineFilters);
       controls.appendChild(inlineAddButton);
       controls.appendChild(inlineManageGroupsButton);
+      const virtualButton = document.createElement('button');
+      virtualButton.type = 'button'; virtualButton.className = 'icon-btn'; virtualButton.textContent = 'Virtual budgets';
+      virtualButton.addEventListener('click', () => openVirtualAccountsModal({ scenarioId: currentScenario.id,
+        onSaved: async (updated) => { scenarioState?.set?.(updated); await loadAccountsGrid({ container, scenarioState,
+          getWorkflowConfig, reloadMasterTransactionsGrid, logger }); } }).catch(error => notifyError(error.message)));
+      controls.appendChild(virtualButton);
 
       const accountsFilterModal = createFilterModal({
         id: 'accounts-filters-modal',

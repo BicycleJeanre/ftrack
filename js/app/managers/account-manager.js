@@ -2,6 +2,7 @@
 // Business logic for account operations within scenarios
 
 import * as DataStore from '../services/storage-service.js';
+import { assertValidVirtualConfiguration } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 import { formatDateOnly } from '../../shared/date-utils.js';
 import { allocateNextId } from '../../shared/app-data-utils.js';
 import {
@@ -98,6 +99,7 @@ export async function saveAll(scenarioId, accounts) {
             }
             return account;
         });
+        if (scenario.virtualBudgetAllocations?.length) assertValidVirtualConfiguration(scenario);
         markProjectionStale(scenario, 'Accounts changed');
         
         return data;
@@ -201,6 +203,7 @@ export async function update(scenarioId, accountId, updates) {
             ...scenario.accounts[accountIndex],
             ...updates
         };
+        if (scenario.virtualBudgetAllocations?.length) assertValidVirtualConfiguration(scenario);
         markProjectionStale(scenario, 'Account changed');
         
         return data;

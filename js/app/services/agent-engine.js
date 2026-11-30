@@ -5,6 +5,8 @@ import * as Scenario from '../managers/scenario-manager.js';
 import * as Account from '../managers/account-manager.js';
 import * as Occurrence from '../managers/occurrence-manager.js';
 import * as Variant from '../managers/period-variant-manager.js';
+import * as Virtual from '../managers/virtual-budget-manager.js';
+import { resolveScenarioVirtualBudgets } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 import * as Statement from './statement-service.js';
 import * as Projection from '../../domain/calculations/projection-engine.js';
 import { validateAppData } from './validation-service.js';
@@ -17,7 +19,7 @@ import { buildBusinessModelPlan, getBusinessModelTestCases, getBusinessOperating
   evaluateBusinessOperatingWindow, isBetterBusinessTestCase } from '../../domain/calculations/business-model.js?v=workshop-pause-range-1';
 import { AGENT_COMMANDS, AGENT_READS, AGENT_CALCULATIONS, assertSafeAgentInput } from '../../shared/agent-command-catalog.mjs';
 
-const managers = { Scenario, Account, Occurrence, Variant, Statement, Projection,
+const managers = { Scenario, Account, Occurrence, Variant, Virtual, Statement, Projection,
   Upgrade: { async repair(options = {}) {
     const result = analyzeAppDataUpgrade(await Store.read(), { ...options, sourceKind: 'browser' });
     if (!result.canApply) throw new Error('Repair cannot pass the existing validation rules. Review upgradeReview first.');
@@ -108,6 +110,8 @@ export async function runAgentEngine(workspace, request) {
       accounts: s.accounts.length, rules: s.transactions.length
     }));
     const s = findScenario(data, scenarioId);
+    if (resource === 'virtualBudgets') return resolveScenarioVirtualBudgets({ scenario: s,
+      startDate: startDate || s.timeframe?.startDate, endDate: endDate || s.timeframe?.endDate });
     if (resource === 'scenario') {
       // Original statement text must be requested explicitly.
       const safe = clone(s);
@@ -128,6 +132,8 @@ export async function runAgentEngine(workspace, request) {
   }
   if (request.kind !== 'calculate' || !AGENT_CALCULATIONS.includes(request.calculation)) throw new Error('Unknown calculation.');
   const scenario = findScenario(data, request.scenarioId);
+  if (request.calculation === 'virtual.previewConversion') return Virtual.previewConversion(scenario.id,
+    request.options?.accountId, request.options?.effectiveDate);
   if (request.calculation === 'projections') return Projection.generateProjectionsForScenario(scenario, request.options || {});
   if (request.calculation === 'funds.report') {
     const projections = await Projection.generateProjectionsForScenario(scenario, request.options || {});

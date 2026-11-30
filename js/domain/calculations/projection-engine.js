@@ -8,6 +8,7 @@ import { getScenario, saveProjectionBundle } from '../../app/services/data-servi
 import { parseDateOnly, formatDateOnly } from '../../shared/date-utils.js';
 import { loadLookup } from '../../app/services/lookup-service.js';
 import { resolveScenarioOccurrences } from '../queries/resolve-scenario-occurrences.js';
+import { accountBehaviorAt } from './virtual-budget.js';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const DAYS_PER_YEAR = 365.25;
@@ -159,6 +160,7 @@ function applyOccurrenceToStates({
     const state = accountStateById.get(accountId);
     const stats = periodStatsByAccountId.get(accountId);
     if (!state || !stats) return;
+    if (state.account && accountBehaviorAt(state.account, formatDateOnly(occurrence.date)) === 'virtual') return;
 
     if (isIn) {
       state.balance += amount;
@@ -320,6 +322,13 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
 
   const transactionOccurrences = resolvedOccurrences
     .filter((occurrence) => occurrence.isIncludedInForecast && occurrence.validForProjection)
+    .flatMap(occurrence => occurrence.virtualBudget ? [
+      ...(occurrence.virtualActualAmount ? [{ ...occurrence, occurrenceKey: `${occurrence.occurrenceKey}:actual`,
+        forecastDate: occurrence.virtualBudget.actualDate || occurrence.virtualBudget.endDate,
+        forecastAmount: occurrence.virtualActualAmount }] : []),
+      ...(occurrence.remainingCommitmentAmount ? [{ ...occurrence, occurrenceKey: `${occurrence.occurrenceKey}:remaining`,
+        forecastAmount: occurrence.remainingCommitmentAmount }] : [])
+    ] : [occurrence])
     .map((occurrence) => {
       const occurrenceDate = parseDateOnly(occurrence.forecastDate);
       return {
@@ -327,8 +336,8 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
         dateKey: toDateKey(occurrenceDate),
         primaryAccountId: occurrence.primaryAccountId,
         secondaryAccountId: occurrence.secondaryAccountId,
-        transactionTypeId: occurrence.transactionTypeId,
-        amount: occurrence.forecastAmount,
+        transactionTypeId: occurrence.forecastAmount < 0 ? (occurrence.transactionTypeId === 1 ? 2 : 1) : occurrence.transactionTypeId,
+        amount: Math.abs(occurrence.forecastAmount),
         description: occurrence.description || '',
         sourceTransactionId: occurrence.sourceTransactionId,
         sourceOccurrenceId: occurrence.sourceOccurrenceId ?? null,
@@ -363,6 +372,7 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
     const accountId = Number(account?.id || 0);
     if (!accountId) return;
     accountStateById.set(accountId, {
+      account,
       balance: Number(account?.startingBalance || 0),
       simpleInterestState: {
         principalBase: Number(account?.startingBalance || 0),
@@ -424,6 +434,7 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
       if (!accountId || !accountState) return;
 
       for (let date = toDateOnly(periodStart); date <= periodEnd; date = addDays(date, 1)) {
+        if (accountBehaviorAt(account, formatDateOnly(date)) === 'virtual') continue;
         const periodicChange = getScheduledPeriodicChangeForDate({
           account,
           normalizedScheduleEntries: accountState.normalizedScheduleEntries || [],
@@ -508,6 +519,10 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
 
       if (normalizedScheduleEntries.length > 0) {
         const changePoints = [toDateOnly(periodStart)];
+        if (account.behavior === 'virtual' && account.behaviorEffectiveDate) {
+          const cutover = parseDateOnly(account.behaviorEffectiveDate);
+          if (cutover > periodStart && cutover <= periodEnd) changePoints.push(cutover);
+        }
 
         normalizedScheduleEntries.forEach((entry) => {
           if (entry.startDate > periodStart && entry.startDate <= periodEnd) {
@@ -528,7 +543,7 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
         uniquePoints.forEach((segmentStart, idx) => {
           const segmentEnd =
             idx + 1 < uniquePoints.length ? addDays(uniquePoints[idx + 1], -1) : toDateOnly(periodEnd);
-          if (segmentStart > segmentEnd) return;
+          if (segmentStart > segmentEnd || accountBehaviorAt(account, formatDateOnly(segmentStart)) === 'virtual') return;
 
           const pcForSegment = getScheduledPeriodicChangeForDate({
             account,
@@ -574,11 +589,14 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
           });
         });
       } else if (account.periodicChange) {
+        if (accountBehaviorAt(account, formatDateOnly(periodStart)) === 'virtual') return;
         if (getPostingDayOfMonth(account.periodicChange)) return;
         const expandedPC = expandPeriodicChangeForCalculation(account.periodicChange, lookupData);
         if (!expandedPC) return;
 
-        const yearsDiffPeriod = getInclusiveDayCount(periodStart, periodEnd) / DAYS_PER_YEAR;
+        const cutover = account.behavior === 'virtual' && account.behaviorEffectiveDate ? parseDateOnly(account.behaviorEffectiveDate) : null;
+        const interestEnd = cutover && cutover > periodStart && cutover <= periodEnd ? addDays(cutover, -1) : periodEnd;
+        const yearsDiffPeriod = getInclusiveDayCount(periodStart, interestEnd) / DAYS_PER_YEAR;
         if (!yearsDiffPeriod) return;
 
         const beforeBalance = Number(accountState.balance || 0);
@@ -603,7 +621,7 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
         const derivedOccurrence = createDerivedPeriodicChangeOccurrence({
           account,
           delta,
-          date: periodEnd,
+          date: interestEnd,
           accountIdsSet
         });
 
@@ -622,6 +640,8 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
       const state = accountStateById.get(accountId);
       const stats = periodStatsByAccountId.get(accountId);
       if (!state || !stats) return;
+      const isVirtual = accountBehaviorAt(account, formatDateOnly(periodEnd)) === 'virtual';
+      if (isVirtual) state.balance = 0;
 
       const income = roundMoney(stats.income);
       const expenses = roundMoney(stats.expenses);
@@ -639,6 +659,7 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
         account: account.name,
         date: formatDateOnly(periodStart),
         balance: roundMoney(state.balance),
+        ...(isVirtual ? { accountBehavior: 'virtual', isCashBalance: false } : {}),
         income,
         expenses,
         netChange,

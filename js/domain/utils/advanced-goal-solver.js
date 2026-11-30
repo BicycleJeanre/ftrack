@@ -1104,6 +1104,10 @@ export async function solveAdvancedGoals({ scenario, settings }) {
     if (!fundingAccountId) {
       issues.push('Funding account is required to solve. Select a funding account under Constraints.');
     }
+    const virtualIds = new Set((scenario.accounts || []).filter(account => account.behavior === 'virtual').map(account => Number(account.id)));
+    if (virtualIds.has(fundingAccountId) || goals.some(goal => virtualIds.has(Number(goal.accountId)))) {
+      issues.push('Financial goal solving requires Standard accounts; Virtual allowances are not available cash or financial balances.');
+    }
 
     let floorsByAccountId = mergeFloorConstraints({ goals, constraints });
 

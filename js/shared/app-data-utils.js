@@ -750,6 +750,8 @@ export function normalizeScenario(rawScenario) {
           endDate,
           createdAt: optionalText(rawVariant.createdAt),
           updatedAt: optionalText(rawVariant.updatedAt),
+          ...(rawVariant.virtualBudgetAllocations !== undefined
+            ? { virtualBudgetAllocations: JSON.parse(JSON.stringify(rawVariant.virtualBudgetAllocations)) } : {}),
           occurrences: Array.isArray(rawVariant.occurrences)
             ? rawVariant.occurrences
               .filter((item) => item && typeof item === 'object' && item.occurrenceKey)

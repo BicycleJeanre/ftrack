@@ -139,6 +139,63 @@ variances, and actions.
 
 ## 7.0 Troubleshooting
 
+### Virtual budgets: nested allowances and spending
+
+Open **Virtual budgets** in Accounts or the Period view of Plan & Actuals.
+This is separate from accounting type and account groups: all accounts remain
+in the same account list.
+
+1. Select an existing account, choose **Virtual from**, and use **Preview
+   conversion**. Confirm only after reviewing the cutover warning. Earlier
+   transactions and actuals are not rewritten. From the chosen date the account
+   is an allowance, not extra cash or an asset in financial totals.
+2. Choose **New allocation**, the Virtual account, its funding parent, and the
+   inclusive budget dates. These dates do not need to match statement dates.
+   Non-calendar windows also appear as **Budget [dates]** in the Period selector,
+   so you can review the entire allocation window together.
+3. Choose **Fixed limit** to set a top-down allowance, or **Calculated from
+   detail plans** to build the allowance from the selected shop/sub-budget plans.
+4. Select the ordinary Money Out funding transaction from parent to Virtual
+   account. If none exists, **Create funding transaction** creates a one-time
+   planned allocation; it refuses to duplicate an existing candidate.
+5. Include the detailed transactions in the grid and save. For nested budgets,
+   configure the parent first, then the child with the same budget window.
+   Each Virtual account has one funding parent, but parents may have several
+   children. Direct purchases from a Standard account remain independent.
+
+For example, a fixed Running Costs allowance of 2,000 with shop actuals of 650
+shows 1,350 remaining. Editing shop line items updates all linked ancestors.
+New purchases entered with that Virtual primary account join its configured
+period automatically. Existing unchecked transactions are not silently enrolled.
+Child summaries and their lines are never added together as extra expenses.
+
+The funding card's actual is read-only and may show **partial**. Edit the shop
+transactions, not a competing actual on the allocation. Use **Close period** to
+release unused commitments and **Reopen** for corrections. Spending does not
+close or lock a period. Rollover is off: each period has its own allocation.
+Use a new allocation for another reporting window; there is no implicit carry.
+
+For fixed limits, the forecast retains actual spending plus the larger of the
+remaining allowance and known detail commitments. This prevents a small limit
+from hiding a known overrun. Calculated budgets use outstanding detail plans.
+Refunds reduce spending. Virtual allowances are excluded from cash, NAV,
+investment ownership and bank interest calculations.
+
+To repair imported or cached links, open **Data Check → Current Browser Data**
+or upload JSON, then **Review Virtual Budget Links**. Select the scenario and
+allocation, remove stale links, select replacements, and save the draft. The
+checker shows before/after changes and will not apply invalid data. Download
+the change report and explicitly apply once validation passes. Advanced
+configuration repair is available for malformed collections. No source
+transactions are removed by changing allocation membership.
+
+Period what-if snapshots recalculate rollups independently of the live budget.
+They capture their own allocation settings. Expand a funding card in a what-if
+to change its allowance without changing the live budget.
+Workshop remains a planning tool: changing a saved solver setup does not
+rewrite existing allocations or actuals. Select Standard accounts for financial
+cash and balance-based break-even checks, not Virtual allowances.
+
 7.1 If Period is empty, confirm that rules or manual items overlap the selected period and that the scenario has accounts.
 
 7.2 If Recurring is empty, add a transaction rule with the plus action. Recurring shows all active rule segments by default.

@@ -1,12 +1,12 @@
 # Standard and Virtual Account Behavior Plan
 
-- Status: Implementation authorized; calculation and persistence/checker foundations implemented, posting and interface integration pending
+- Status: Implementation complete on dev; awaiting user testing and separate deployment authorization
 - Owner and decision maker: Jay
-- Updated: 2026-11-27
+- Updated: 2026-11-30
 - Repository: BicycleJeanre/ftrack
 - Source branch: dev
 - Implementation baseline: 0d4c87b
-- Scope: Implementation specification and progress. The initial calculation foundation does not change the active schema or deployed behavior.
+- Scope: Completed Standard/Virtual behavior integration on development. Production is unchanged.
 
 ## 1.0 Agreed direction
 
@@ -356,3 +356,58 @@ shared account controls, conversion preview and link repair UI, and MCP parity.
 Do not expose Virtual creation to normal UI or agent workflows before those
 calculations are connected. Deploy updated Firebase rules with the application
 release, not ahead of this incomplete feature.
+
+## 11.0 Completion — application integration
+
+The remaining work from checkpoint 10 is implemented on dev:
+
+- One canonical allocation-aware occurrence query supplies cards, detail rows,
+  comparisons, projections, and agents. Partial funding rows expose both actual
+  spending and remaining commitments without storing a competing parent actual.
+- Fixed/calculated nested rollups retain provenance. Overall totals exclude
+  non-additive detail/child summaries, while scoped account views still show
+  their own incoming allocations and outgoing details.
+- Projections post funding impacts once and omit Virtual balances/interest.
+  NAV, financial summary cards and fund ownership do not treat allowances as
+  assets or investors. Old Standard interpretation remains before conversion.
+  Refunds remain signed; overdue forecasts do not charge old actuals again.
+- Shared **Virtual budgets** controls in Accounts and Plan & Actuals support
+  conversion previews, normal account pickers/quick creation, existing or new
+  funding transactions, explicit detail membership, fixed/calculated limits,
+  custom reporting windows, close/reopen and link repair. Non-calendar budget
+  windows appear in the Period selector.
+- Normal occurrence commands, statement reconciliation and rule edits refresh
+  membership/lineage safely. Newly entered Virtual-primary purchases join their
+  configured period; uncertain remaps fail rather than guessing. Allocation
+  actuals cannot be overwritten by a competing manual actual.
+- Data Check opens the same manager against an in-memory review draft. Invalid
+  links remain failures until corrected. Before/after reporting compares to the
+  original upload/cache; applying remains explicit and validation-gated. Live
+  repairs retain previous links in an audit. Advanced draft repair covers
+  malformed allocation collections and what-if configurations.
+- Period what-if snapshots capture allocation settings independently. Edits to
+  their allowances/details recalculate snapshot rollups, not live budgets.
+- MCP includes Virtual reads, conversion preview, conversion, allocation save,
+  repair, close/reopen, removal and snapshot allowance commands through the same
+  managers and the existing prepare/review/apply permission boundary.
+- Workshop remains independent plan generation. Cash/balance solvers reject
+  Virtual allowances as cash; existing Standard business-model strategies are
+  unchanged. Securities/valuation, multiple funders, FX and automatic rollover
+  remain outside the confirmed first release.
+
+Verification: 252 unit tests passed (one Firebase emulator test skipped), all QC
+workflows and build smoke passed. The full browser suite passed 167 tests;
+desktop/phone Virtual manager and draft repair screenshots were visually checked
+using synthetic data. The local MCP browser test now uses an isolated loopback
+port rather than competing with the user's running helper. Final full-suite
+results are recorded in the completion commit/handoff.
+
+Firebase emulator execution still requires a Java runtime on this host. Static
+schema/rules consistency checks pass; no production rules or financial records
+were changed. Release must deploy the already-updated schema-47 Firebase rules
+with the app after user testing/authorization. This task does not promote main.
+
+Workspace: existing primary checkout on dev, based on checkpoint `6ca0292`;
+no new branch/worktree. Preserve the user's unrelated spreadsheet. Retain this
+checkout for local testing and any subsequent authorized release; no cleanup or
+deletion is requested.

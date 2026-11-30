@@ -45,6 +45,18 @@ intentionally not enabled.
 
 ## Agent workflow
 
+Virtual accounts use the same prepare/review/apply workflow. Discover current
+arguments with the catalog. Commands include `virtual.convert`, `virtual.save`,
+`virtual.repair`, `virtual.close` (a boolean for close/reopen), and
+`virtual.remove`. Read `virtualBudgets` for period summaries, or calculate
+`virtual.previewConversion` with `options.accountId` and
+`options.effectiveDate` before proposing conversion. The normal `occurrences`
+and `projections` queries already include derived allocation amounts.
+Agents cannot enter competing allocation actuals: edit its detail occurrences
+and line items instead. Repair preserves prior link configuration in its audit.
+Use `variant.budgetUpdate` for an isolated period what-if allowance; live
+allocation settings and actuals are not changed by that command.
+
 - `ftrack_status`: connection state and pairing code.
 - `ftrack_catalog`: discover the explicit command allowlist and positional
   arguments. Call this first rather than guessing schemas.

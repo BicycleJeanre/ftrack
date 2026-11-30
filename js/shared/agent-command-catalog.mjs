@@ -8,6 +8,11 @@ export const AGENT_COMMANDS = {
   'account.create': ['Account', 'create', ['scenarioId', 'accountData']],
   'account.update': ['Account', 'update', ['scenarioId', 'accountId', 'updates']],
   'account.remove': ['Account', 'remove', ['scenarioId', 'accountId']],
+  'virtual.convert': ['Virtual', 'convertAccount', ['scenarioId', 'accountId', 'effectiveDate']],
+  'virtual.save': ['Virtual', 'save', ['scenarioId', 'allocation']],
+  'virtual.repair': ['Virtual', 'repair', ['scenarioId', 'allocationId', 'updates']],
+  'virtual.close': ['Virtual', 'setClosed', ['scenarioId', 'allocationId', 'closed']],
+  'virtual.remove': ['Virtual', 'remove', ['scenarioId', 'allocationId']],
   'group.create': ['Scenario', 'createAccountGroup', ['scenarioId', 'groupData']],
   'group.update': ['Scenario', 'updateAccountGroup', ['scenarioId', 'groupId', 'updates']],
   'group.remove': ['Scenario', 'removeAccountGroup', ['scenarioId', 'groupId']],
@@ -35,6 +40,7 @@ export const AGENT_COMMANDS = {
   'baseline.clearOrphans': ['Occurrence', 'clearOrphanedBaselineSnapshots', ['scenarioId', 'occurrenceKeys']],
   'variant.create': ['Variant', 'create', ['scenarioId', 'variant']],
   'variant.remove': ['Variant', 'remove', ['scenarioId', 'variantId']],
+  'variant.budgetUpdate': ['Variant', 'updateVirtualBudget', ['scenarioId', 'variantId', 'allocationId', 'updates']],
   'variant.occurrenceCreate': ['Variant', 'createOccurrence', ['scenarioId', 'variantId', 'payload']],
   'variant.occurrenceUpdate': ['Variant', 'updateOccurrence', ['scenarioId', 'variantId', 'occurrenceKey', 'updates']],
   'variant.occurrenceRemove': ['Variant', 'deleteOccurrence', ['scenarioId', 'variantId', 'occurrenceKey']],
@@ -47,9 +53,9 @@ export const AGENT_COMMANDS = {
   'data.repair': ['Upgrade', 'repair', ['options']]
 };
 
-export const AGENT_READS = ['scenarios', 'scenario', 'accounts', 'rules', 'occurrences',
+export const AGENT_READS = ['scenarios', 'scenario', 'accounts', 'rules', 'occurrences', 'virtualBudgets',
   'reminders', 'groups', 'variants', 'statements', 'statementSource', 'mappings', 'validation', 'upgradeReview', 'lookups'];
-export const AGENT_CALCULATIONS = ['projections', 'workshop.preview', 'workshop.test', 'goals.solve', 'funds.report'];
+export const AGENT_CALCULATIONS = ['projections', 'workshop.preview', 'workshop.test', 'goals.solve', 'funds.report', 'virtual.previewConversion'];
 export function agentCatalog() {
   return {
     commands: Object.entries(AGENT_COMMANDS).map(([operation, [, , args]]) => ({ operation, args })),

@@ -2,6 +2,7 @@
 // Unified business logic for transaction operations
 
 import * as DataStore from '../services/storage-service.js';
+import { refreshVirtualBudgetLinks } from './virtual-budget-manager.js';
 import { allocateNextId } from '../../shared/app-data-utils.js';
 import {
     dispatchPlanChanged,
@@ -228,12 +229,14 @@ export async function saveAll(scenarioId, transactions) {
         let nextId = allocateNextId(transactions);
 
         const scenario = data.scenarios[scenarioIndex];
+        const beforeVirtualChange = scenario.virtualBudgetAllocations?.length ? structuredClone(scenario) : null;
         const nextTransactions = transactions.map((txn) => {
             const id = (!txn.id || txn.id === 0) ? nextId++ : txn.id;
             return normalizeCanonicalTransactionRecord(txn, id);
         });
         reconcileRemovedRuleOccurrences(scenario, nextTransactions);
         scenario.transactions = nextTransactions;
+        if (beforeVirtualChange) refreshVirtualBudgetLinks(scenario, beforeVirtualChange);
         markProjectionStale(
             scenario,
             'Transaction rules changed'
@@ -256,10 +259,12 @@ export async function create(scenarioId, txnData) {
         const scenario = data.scenarios.find(s => s.id === scenarioId);
         if (!scenario) throw new Error(`Scenario ${scenarioId} not found`);
         if (!scenario.transactions) scenario.transactions = [];
+        const beforeVirtualChange = scenario.virtualBudgetAllocations?.length ? structuredClone(scenario) : null;
 
         const newTxn = normalizeCanonicalTransactionRecord(txnData, allocateNextId(scenario.transactions));
 
         scenario.transactions.push(newTxn);
+        if (beforeVirtualChange) refreshVirtualBudgetLinks(scenario, beforeVirtualChange);
         markProjectionStale(scenario, 'Transaction rule created');
         return data;
     });
@@ -288,6 +293,7 @@ export async function upsertSplitTransactionSet(
         }
 
         const normalizedSet = normalizeSplitTransactionSet(splitSet);
+        const beforeVirtualChange = scenario.virtualBudgetAllocations?.length ? structuredClone(scenario) : null;
         const groupIdFromSet = normalizedSet?.id || null;
         const groupIdToReplace = String(replaceTransactionGroupId || groupIdFromSet || '').trim() || null;
 
@@ -320,6 +326,7 @@ export async function upsertSplitTransactionSet(
             nextSets.push(normalizedSet);
         }
         scenario.splitTransactionSets = nextSets;
+        if (beforeVirtualChange) refreshVirtualBudgetLinks(scenario, beforeVirtualChange);
         markProjectionStale(
             scenario,
             removeOnly ? 'Split transaction rule removed' : 'Split transaction rules changed'

@@ -1,4 +1,4 @@
-import { resolveScenarioOccurrences } from './resolve-scenario-occurrences.js';
+import { resolveBaseScenarioOccurrences as resolveScenarioOccurrences, decorateVirtualBudgetOccurrences } from './resolve-scenario-occurrences.js';
 import { resolveVirtualBudgets, validateVirtualBudgets } from '../calculations/virtual-budget.js';
 
 /**
@@ -68,4 +68,26 @@ export function assertValidVirtualConfiguration(scenario) {
       throw new Error('A funding allocation with linked spending cannot be skipped; reopen or correct its detail.');
     }
   });
+}
+
+// A period what-if overrides only its own sources. Details outside the display
+// slice remain available when a salary-window allocation spans calendar months.
+export function resolveVariantVirtualBudgets(scenario, variant) {
+  const allocations = (variant.virtualBudgetAllocations ?? scenario.virtualBudgetAllocations ?? []).filter(entry => entry.startDate <= variant.endDate && entry.endDate >= variant.startDate);
+  if (!allocations.length) return { occurrences: variant.occurrences || [], diagnostics: [] };
+  const startDate = [variant.startDate, ...allocations.map(entry => entry.startDate)].sort()[0];
+  const endDate = [variant.endDate, ...allocations.map(entry => entry.endDate)].sort().at(-1);
+  const base = resolveScenarioOccurrences({ scenario, startDate, endDate }).occurrences;
+  const visible = new Set((variant.occurrences || []).map(entry => entry.occurrenceKey));
+  const merged = new Map(base.filter(entry => entry.scheduledDate < variant.startDate || entry.scheduledDate > variant.endDate || visible.has(entry.occurrenceKey))
+    .map(entry => [entry.occurrenceKey, entry]));
+  for (const entry of variant.occurrences || []) merged.set(entry.occurrenceKey, entry);
+  const configs = allocations.map(entry => ({ ...entry, detailOccurrenceKeys: [...new Set([
+    ...entry.detailOccurrenceKeys.filter(key => merged.has(key)),
+    ...(variant.occurrences || []).filter(row => row.variantOrigin === 'manual' &&
+      Number(row.primaryAccountId) === Number(entry.virtualAccountId) && row.scheduledDate >= entry.startDate && row.scheduledDate <= entry.endDate &&
+      scenario.accounts.find(account => Number(account.id) === Number(row.secondaryAccountId))?.behavior !== 'virtual').map(row => row.occurrenceKey)
+  ])] }));
+  const result = decorateVirtualBudgetOccurrences({ scenario, allocations: configs, occurrences: [...merged.values()] });
+  return { ...result, occurrences: result.occurrences.filter(entry => visible.has(entry.occurrenceKey)) };
 }

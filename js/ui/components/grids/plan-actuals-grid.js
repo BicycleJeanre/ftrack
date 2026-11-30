@@ -2,12 +2,13 @@
 // Unified Budget workflow surface over resolved transaction occurrences and rules.
 
 import { resolveScenarioOccurrences } from '../../../domain/queries/resolve-scenario-occurrences.js';
+import { resolveVariantVirtualBudgets } from '../../../domain/queries/resolve-scenario-virtual-budgets.js';
 import { generatePeriods } from '../../../domain/calculations/period-utils.js';
 import {
   getRecurrenceDescription
 } from '../../../domain/calculations/recurrence-utils.js?v=20260831-recurrence-labels-16';
 import { getDefaultProjectionWindowDates } from '../../../shared/app-data-utils.js';
-import { formatDateOnly } from '../../../shared/date-utils.js';
+import { formatDateOnly, parseDateOnly } from '../../../shared/date-utils.js';
 import { formatCurrency, numValueClass } from '../../../shared/format-utils.js';
 import { findPeriodById, findPeriodIndexById } from '../../../shared/period-window-utils.js';
 import { transformTransactionToRows } from '../../transforms/transaction-row-transformer.js';
@@ -28,6 +29,7 @@ import { getScenarioPeriods } from '../../../app/services/data-service.js';
 import * as OccurrenceManager from '../../../app/managers/occurrence-manager.js?v=20260926-delete-transaction-48';
 import * as PeriodVariantManager from '../../../app/managers/period-variant-manager.js?v=20260927-period-what-if-53';
 import * as AccountManager from '../../../app/managers/account-manager.js';
+import { openVirtualAccountsModal } from '../modals/virtual-accounts-modal.js';
 
 const viewByContextScenario = new Map();
 const ADD_ACCOUNT_OPTION = '__add_account__';
@@ -263,6 +265,7 @@ function buildComparisonOccurrences(occurrences, accountFilterId) {
     return {
       ...occurrence,
       transactionTypeId: currentTypeId,
+      excludeFromUnscopedTotals: accountFilterId ? false : occurrence.excludeFromUnscopedTotals,
       baselineTransactionTypeId: baselineTypeId,
       plannedAmount: currentTypeId ? occurrence?.plannedAmount : 0,
       actualAmount: currentTypeId ? occurrence?.actualAmount : 0,
@@ -512,7 +515,7 @@ function occurrenceException(row) {
   const cents = (amount) => Math.round(Math.abs(Number(amount || 0)) * 100);
   const actual = cents(comparison.actualAmount);
   const planned = cents(comparison.plannedAmount);
-  if (statusName(occurrence) !== 'actual' || !actual) return '';
+  if ((statusName(occurrence) !== 'actual' && !occurrence.virtualBudget) || !actual) return '';
   if (!planned && !cents(comparison.baselineAmount)) return 'unplanned';
   return Number(movementDimensions(row).transactionTypeId) === 2 && actual > planned
     ? 'over-budget'
@@ -652,6 +655,26 @@ function buildOccurrenceEditor({
 }) {
   const form = document.createElement('form');
   form.className = 'plan-actuals-editor grid-summary-form';
+  if (occurrence?.virtualBudget) {
+    const note = document.createElement('p');
+    note.textContent = 'This allocation is calculated from linked details. Edit purchases and line items normally; use Virtual budgets to change its allowance, links or closure.';
+    form.append(note);
+    if (variantId) {
+      note.textContent = 'This what-if allowance is independent of the live budget. Actuals still derive from snapshot details.';
+      const amount = document.createElement('input'); amount.type = 'number'; amount.min = '0'; amount.step = '0.01';
+      amount.value = occurrence.plannedAmount; amount.setAttribute('aria-label', 'What-if allowance'); form.append(amount);
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'icon-btn'; save.textContent = 'Save what-if allowance';
+      save.addEventListener('click', async () => { try {
+        await PeriodVariantManager.updateVirtualBudget(scenarioId, variantId, occurrence.virtualBudget.allocationId, { mode: 'fixed', allowance: Number(amount.value) });
+        onSaved?.();
+      } catch (error) { notifyError(error.message); } });
+      form.append(save); return form;
+    }
+    const manage = document.createElement('button'); manage.type = 'button'; manage.className = 'icon-btn'; manage.textContent = 'Manage Virtual budget';
+    manage.addEventListener('click', () => openVirtualAccountsModal({ scenarioId, startDate: occurrence.virtualBudget.startDate,
+      endDate: occurrence.virtualBudget.endDate, onSaved }).catch(error => notifyError(error.message)));
+    form.append(manage); return form;
+  }
 
   const isNew = !occurrence;
   const isVariant = Boolean(variantId);
@@ -1269,7 +1292,7 @@ function buildCompletionControl({ occurrence, scenarioId, state, variantId = '',
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
   checkbox.checked = isActual;
-  checkbox.disabled = Boolean(variantId) || isSkipped;
+  checkbox.disabled = Boolean(variantId) || isSkipped || Boolean(occurrence.virtualBudget);
   checkbox.setAttribute(
     'aria-label',
     isActual
@@ -1333,6 +1356,13 @@ function buildOccurrenceActions({
   const actions = document.createElement('div');
   actions.className =
     `grid-summary-actions plan-actuals-actions${className ? ` ${className}` : ''}`;
+  if (occurrence.virtualBudget) {
+    if (variantId) return actions;
+    actions.appendChild(actionButton({ title: 'Manage Virtual budget', text: 'Budget', onClick: () =>
+      openVirtualAccountsModal({ scenarioId, startDate: occurrence.virtualBudget.startDate,
+        endDate: occurrence.virtualBudget.endDate, onSaved: onChanged }).catch(error => notifyError(error.message)) }));
+    return actions;
+  }
   const isRecurringOccurrence = Boolean(
     occurrence.sourceTransactionId && isRecurringPattern(occurrence.recurrence)
   );
@@ -1563,6 +1593,8 @@ function renderOccurrenceCards({
     const comparison = row?._comparisonOccurrence || occurrence;
     const typeId = movementDimensions(row).transactionTypeId;
     const status = statusName(occurrence);
+    if (comparison?.excludeFromUnscopedTotals) return 0;
+    if (occurrence.virtualBudget) return signedAmount(occurrence.forecastAmount, typeId);
     if (status === 'actual' && hasValue(comparison?.actualAmount)) {
       return signedAmount(comparison.actualAmount, typeId);
     }
@@ -1686,12 +1718,14 @@ function renderOccurrenceCards({
     const perspectiveOccurrence = row._comparisonOccurrence || occurrence;
     const baseline = Math.abs(Number(perspectiveOccurrence.baselineAmount || 0));
     const planned = Math.abs(Number(perspectiveOccurrence.plannedAmount || 0));
-    const actualAmount = occurrence.status === 'actual' && hasValue(perspectiveOccurrence.actualAmount)
+    const actualAmount = (occurrence.status === 'actual' || occurrence.virtualBudget) && hasValue(perspectiveOccurrence.actualAmount)
       ? Math.abs(Number(perspectiveOccurrence.actualAmount))
       : null;
     const actual = actualAmount === null
       ? null
-      : signedAmount(actualAmount, displayMovement.transactionTypeId);
+      : occurrence.virtualBudget
+        ? Number(perspectiveOccurrence.virtualActualAmount || 0) * (displayMovement.transactionTypeId === 1 ? 1 : -1)
+        : signedAmount(actualAmount, displayMovement.transactionTypeId);
     const exception = occurrenceException(row);
     if (exception) {
       const unplanned = exception === 'unplanned';
@@ -1766,10 +1800,10 @@ function buildPlanActualsDetailRows(rows, accounts) {
     const currentPlan = canonicalStatus === 'skipped'
       ? 0
       : signedAmount(comparison?.plannedAmount, currentTypeId);
-    const actual = canonicalStatus === 'actual' && hasValue(comparison?.actualAmount)
-      ? signedAmount(comparison.actualAmount, currentTypeId)
+    const actual = (canonicalStatus === 'actual' || occurrence.virtualBudget) && hasValue(comparison?.actualAmount)
+      ? occurrence.virtualBudget ? Number(comparison.virtualActualAmount || 0) * (currentTypeId === 1 ? 1 : -1) : signedAmount(comparison.actualAmount, currentTypeId)
       : null;
-    const forecast = canonicalStatus === 'actual'
+    const forecast = occurrence.virtualBudget ? signedAmount(occurrence.forecastAmount, currentTypeId) : canonicalStatus === 'actual'
       ? (actual ?? 0)
       : (
         canonicalStatus === 'planned' && comparison?.isIncludedInForecast !== false
@@ -2295,6 +2329,15 @@ async function renderPeriodView({
     if (!isRenderCurrent()) return;
     state?.setBudgetPeriods?.(periods);
   }
+  periods = periods.filter(period => !String(period.id).startsWith('virtual-window:'));
+  const windows = new Map((scenario.virtualBudgetAllocations || []).map(entry => [`${entry.startDate}/${entry.endDate}`, entry]));
+  for (const entry of windows.values()) {
+    if (!periods.some(period => formatDateOnly(period.startDate) === entry.startDate && formatDateOnly(period.endDate) === entry.endDate)) {
+      periods.push({ id: `virtual-window:${entry.startDate}:${entry.endDate}`,
+        label: `Budget ${entry.startDate} – ${entry.endDate}`, startDate: parseDateOnly(entry.startDate), endDate: parseDateOnly(entry.endDate) });
+    }
+  }
+  state?.setBudgetPeriods?.(periods);
   if (!isRenderCurrent()) return;
 
   let selectedId = state?.getBudgetPeriod?.();
@@ -2329,7 +2372,7 @@ async function renderPeriodView({
     state?.setSelectedVariant?.(periodKey, '');
   }
   const viewResolved = activeVariant
-    ? { occurrences: activeVariant.occurrences || [], diagnostics: [] }
+    ? resolveVariantVirtualBudgets(scenario, activeVariant)
     : resolved;
   const applyVariantScenario = async (nextScenario) => {
     if (nextScenario) scenarioState?.set?.(nextScenario);
@@ -2351,6 +2394,11 @@ async function renderPeriodView({
   header?.classList.add('card-header--filters-inline');
   if (controls) {
     controls.innerHTML = '';
+    const virtualButton = document.createElement('button'); virtualButton.type = 'button';
+    virtualButton.className = 'icon-btn'; virtualButton.textContent = 'Virtual budgets';
+    virtualButton.addEventListener('click', () => openVirtualAccountsModal({ scenarioId: scenario.id, startDate, endDate,
+      onSaved: applyVariantScenario }).catch(error => notifyError(error.message)));
+    controls.appendChild(virtualButton);
     const periodOptions = periods.map((item) => ({
       value: item.id,
       label: item.label || String(item.id)
@@ -2630,7 +2678,9 @@ async function renderPeriodView({
   const accountFilterId = state?.getBudgetAccountFilterId?.();
   const statusFilter = String(state?.getBudgetStatusFilter?.() || '');
   const statusOccurrences = statusFilter
-    ? viewResolved.occurrences.filter((occurrence) => occurrence?.status === statusFilter)
+    ? viewResolved.occurrences.filter((occurrence) => occurrence.virtualBudget
+      ? statusFilter === 'actual' ? occurrence.virtualActualAmount !== 0 : occurrence.remainingCommitmentAmount > 0
+      : occurrence?.status === statusFilter)
     : viewResolved.occurrences;
   const savedHistoryFilter = String(state?.getBudgetHistoryFilter?.() || '');
   const historyFilter = savedHistoryFilter === 'frozen' ? 'closed' : savedHistoryFilter;

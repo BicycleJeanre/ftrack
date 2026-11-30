@@ -6,6 +6,7 @@ import { calculatePeriodicChange } from '../calculations/calculation-engine.js';
 import { expandPeriodicChangeForCalculation } from '../calculations/periodic-change-utils.js';
 import { expandTransactions } from '../calculations/transaction-expander.js';
 import { parseDateOnly } from '../../shared/date-utils.js';
+import { resolveVirtualBudgets } from '../calculations/virtual-budget.js';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const DAYS_PER_YEAR = 365.25;
@@ -770,7 +771,7 @@ function suppressPlansReplacedByLineageActuals(occurrences, sourceTransactionsBy
  * Resolve current-schema rule definitions and stored occurrence rows into one
  * canonical occurrence timeline.
  */
-export function resolveScenarioOccurrences({
+export function resolveBaseScenarioOccurrences({
   scenario,
   startDate,
   endDate,
@@ -1139,4 +1140,69 @@ export function resolveScenarioOccurrences({
     });
 
   return { occurrences: inWindow, diagnostics };
+}
+
+// All consumers share allocation-aware amounts. The base query remains available
+// only to the allocation calculator, avoiding recursion or copied parent actuals.
+export function resolveScenarioOccurrences(options = {}) {
+  const base = resolveBaseScenarioOccurrences(options);
+  const allocations = (options.scenario?.virtualBudgetAllocations || []).filter((entry) =>
+    entry.startDate <= options.endDate && entry.endDate >= options.startDate ||
+    base.occurrences.some(row => row.occurrenceKey === entry.fundingOccurrenceKey));
+  if (!allocations.length) return base;
+  const wide = resolveBaseScenarioOccurrences({ ...options,
+    startDate: [options.startDate, ...allocations.map((entry) => entry.startDate)].sort()[0],
+    endDate: [options.endDate, ...allocations.map((entry) => entry.endDate)].sort().at(-1),
+    openCommitmentStartDate: null });
+  const decorated = decorateVirtualBudgetOccurrences({ scenario: options.scenario, allocations, occurrences: wide.occurrences });
+  const byKey = new Map(decorated.occurrences.map((entry) => [entry.occurrenceKey, entry]));
+  return { ...base, virtualBudgets: decorated.virtualBudgets,
+    occurrences: base.occurrences.map((entry) => {
+      const result = byKey.get(entry.occurrenceKey) || entry;
+      if (result.virtualBudget && result.virtualBudget.endDate < options.startDate && result.virtualBudget.actualDate &&
+          result.virtualBudget.actualDate < options.startDate) {
+        return { ...result, actualAmount: 0, virtualActualAmount: 0, forecastAmount: result.remainingCommitmentAmount };
+      }
+      return result;
+    }).filter(entry => !entry.virtualBudget || [entry.forecastDate, entry.effectiveDate, entry.scheduledDate, entry.actualDate]
+      .some(date => date && date >= options.startDate && date <= options.endDate)) };
+}
+
+export function decorateVirtualBudgetOccurrences({ scenario, allocations, occurrences }) {
+  const budgets = resolveVirtualBudgets({ accounts: scenario.accounts, allocations, occurrences });
+  const funding = new Map();
+  const detail = new Set();
+  budgets.forEach((budget) => {
+    const config = allocations.find((entry) => entry.id === budget.allocationId);
+    const source = occurrences.find((entry) => entry.occurrenceKey === config.fundingOccurrenceKey);
+    if (!source || Number(source.primaryAccountId) !== Number(config.fundingAccountId) ||
+        Number(source.secondaryAccountId) !== Number(config.virtualAccountId) || source.transactionTypeId !== 2) {
+      throw new Error(`Virtual allocation ${config.id} has an invalid funding occurrence. Repair its links in Virtual accounts.`);
+    }
+    const parent = allocations.find((entry) => Number(entry.virtualAccountId) === Number(config.fundingAccountId) &&
+      entry.startDate === config.startDate && entry.endDate === config.endDate);
+    funding.set(config.fundingOccurrenceKey, { budget, root: !parent });
+    budget.sourceOccurrenceKeys.forEach((entry) => detail.add(entry));
+  });
+  return { virtualBudgets: budgets, diagnostics: [], occurrences: occurrences.map((entry) => {
+    const match = funding.get(entry.occurrenceKey);
+    if (match) {
+      const budget = match.budget;
+      const skipped = entry.status === 'skipped';
+      return { ...entry, virtualBudget: budget, virtualBudgetRole: 'funding',
+        status: skipped ? 'skipped' : budget.closed ? 'actual' : 'planned',
+        excludeFromUnscopedTotals: !match.root,
+        baselineAmount: budget.baselineAmount ?? (entry.baselineState === 'derived' ? budget.currentAllowance : entry.baselineAmount),
+        plannedAmount: budget.currentAllowance, actualAmount: Math.abs(budget.actualSpending),
+        virtualActualAmount: budget.actualSpending,
+        remainingCommitmentAmount: skipped ? 0 : budget.remainingCommitments,
+        forecastAmount: skipped ? 0 : budget.forecastAmount,
+        actualDate: budget.actualDate,
+        forecastDate: budget.closed ? budget.actualDate || budget.endDate : entry.forecastDate,
+        displayStatus: skipped ? 'skipped' : budget.closed ? 'closed' : budget.actualSpending ? 'partial' : 'planned',
+        isIncludedInForecast: true, validForProjection: true };
+    }
+    return detail.has(entry.occurrenceKey)
+      ? { ...entry, virtualBudgetRole: 'detail', excludeFromUnscopedTotals: true } : entry;
+  }) };
 }

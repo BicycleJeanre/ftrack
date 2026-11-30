@@ -870,7 +870,7 @@ causes are duplicate occurrence keys, invalid dates, or missing account
 references.
 
 If imported data behaves unexpectedly, review the migration report retained
-with schemaVersion 46 app data. Legacy rows that cannot be converted cleanly
+with current-schema app data. Legacy rows that cannot be converted cleanly
 are retained there for recovery rather than silently discarded.
 
 Data Check upgrades legacy Budget rows into plan occurrences and updates a

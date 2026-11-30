@@ -1,6 +1,7 @@
 // Atomic application commands for transaction occurrences and recurring series.
 
 import * as DataStore from '../services/storage-service.js';
+import { refreshVirtualBudgetLinks } from './virtual-budget-manager.js';
 import { parseStatement, signedOccurrenceAmount } from '../../shared/statement-utils.js';
 import { appliedStatementFingerprints } from '../services/statement-service.js';
 import { validateStatementPeriod, inStatementPeriod, statementTargetCandidates, statementPairOccurrences, statementAccountPairMatches, normalizeAmountMatching } from '../../shared/statement-workflow-utils.js';
@@ -2000,7 +2001,9 @@ async function runCommand(scenarioId, reason, mutate) {
   let metadata = {};
   const data = await DataStore.transaction(async (appData) => {
     const scenario = findScenarioOrThrow(appData, scenarioId);
+    const beforeVirtualChange = scenario.virtualBudgetAllocations?.length ? clonePlain(scenario) : null;
     metadata = (await mutate(scenario, timestamp)) || {};
+    if (beforeVirtualChange) refreshVirtualBudgetLinks(scenario, beforeVirtualChange);
     markProjectionStale(scenario, reason, timestamp);
     return appData;
   });

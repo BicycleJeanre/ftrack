@@ -464,7 +464,8 @@ type VirtualBudgetAllocation = {
   allowance?: number,                       // Required nonnegative finite amount in fixed mode
   baselineAmount?: number | null,           // Captured value, not overwritten by allowance edits
   closed: boolean,                          // Deliberate close/reopen; recording spending does not close
-  detailOccurrenceKeys: string[]            // Explicit canonical source identities, no inferred name/group match
+  detailOccurrenceKeys: string[],           // Explicit canonical source identities, no inferred name/group match
+  repairHistory?: { at: string, previous: object }[]
 }
 ```
 
@@ -484,12 +485,23 @@ Normal account updates cannot change an existing account's behavior; the
 dedicated conversion command records the effective date without rewriting
 transactions, captured baselines, or actuals.
 
+Period variants may capture their own optional `virtualBudgetAllocations` array.
+Missing arrays on older snapshots fall back to the live allocation definitions;
+new snapshots clone applicable configuration. Snapshot allowance commands never
+modify live settings. Both live and snapshot configurations are validated by
+Data Check, and advanced draft repair can stage corrected snapshot arrays.
+
 ## 3.0 Account
 
 Standard accounts retain transaction-based financial behavior. Virtual accounts
 represent explicitly linked internal budgets; accounting type and user groups
-remain independent of behavior. Calculation and interface integration is in
-progress; schema support alone does not enable derived posting.
+remain independent of behavior. The canonical occurrence query decorates
+funding occurrences with derived amounts, a read-only `virtualBudget` summary,
+signed `virtualActualAmount`, `remainingCommitmentAmount`, and non-additive
+provenance flags. These are resolved values, never copied parent actual records.
+Partial fulfillment is a display state, not another stored occurrence status.
+Projections post to Standard accounts only after each effective conversion date;
+Virtual projection rows have zero financial balance and `isCashBalance: false`.
 
 ### 3.1 Structure
 
@@ -497,8 +509,8 @@ progress; schema support alone does not enable derived posting.
 {
   id: number,
   name: string,
-  type: number,                              // Account type ID (1=Asset, 2=Liability, 3=Income, 4=Expense, 5=Debt)
-  currency: number,                          // Currency ID (1=USD, 2=ZAR, 3=GBP, 4=EUR, etc.)
+  type: number,                              // Account type ID (1=Asset, 2=Liability, 3=Equity, 4=Income, 5=Expense)
+  currency: number,                          // Currency ID (1=ZAR, 2=USD, 3=EUR, 4=GBP)
   startingBalance: number,
   openDate: string,
   behavior: 'standard' | 'virtual',            // Missing legacy behavior normalizes to Standard

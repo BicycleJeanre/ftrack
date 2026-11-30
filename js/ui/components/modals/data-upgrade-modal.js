@@ -14,6 +14,7 @@ import {
   selectJsonDataFile
 } from '../../../app/services/export-service.js';
 import { notifyError, notifySuccess } from '../../../shared/notifications.js';
+import { openVirtualAccountsModal } from './virtual-accounts-modal.js';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -283,6 +284,7 @@ function renderAnalysis(modal, analysis, {
   onPrepareRepair,
   onPrepareMigrationResolution,
   onReviewRecovery,
+  onReviewVirtual,
   onChooseAnother,
   onCancel
 }) {
@@ -350,6 +352,7 @@ function renderAnalysis(modal, analysis, {
     <div class="modal-footer data-upgrade-footer">
       <button type="button" class="icon-btn data-upgrade-another">Choose Another Source</button>
       <button type="button" class="icon-btn data-upgrade-report">Download Change Report</button>
+      <button type="button" class="icon-btn data-upgrade-virtual">Review Virtual Budget Links</button>
       <button type="button" class="icon-btn data-upgrade-data" ${analysis.canApply ? '' : 'disabled'}>Download Upgraded JSON</button>
       <button type="button" class="icon-btn icon-btn--primary data-upgrade-apply" ${canApply || canPrepareMigrationResolution ? '' : 'disabled'}>${escapeHtml(applyLabel)}</button>
       <button type="button" class="icon-btn data-upgrade-cancel">Cancel</button>
@@ -362,6 +365,7 @@ function renderAnalysis(modal, analysis, {
   );
   modal.querySelector('.data-upgrade-data')?.addEventListener('click', onDownloadData);
   modal.querySelector('.data-upgrade-report')?.addEventListener('click', onDownloadReport);
+  modal.querySelector('.data-upgrade-virtual')?.addEventListener('click', onReviewVirtual);
   modal.querySelector('.data-upgrade-repair')?.addEventListener('click', onPrepareRepair);
   modal.querySelector('.data-upgrade-migration-resolution')?.addEventListener('click', onPrepareMigrationResolution);
   modal.querySelector('.data-upgrade-recovery-review')?.addEventListener('click', onReviewRecovery);
@@ -561,6 +565,29 @@ export function openDataUpgradeModal({
         onPrepareRepair: prepareRepair,
         onPrepareMigrationResolution: prepareMigrationResolution,
         onReviewRecovery: showRecoveryReview,
+        onReviewVirtual: async () => {
+          const scenarios = currentAnalysis.data?.scenarios || [];
+          const candidates = scenarios.filter(scenario => scenario.virtualBudgetAllocations?.length ||
+            !Array.isArray(scenario.virtualBudgetAllocations) || scenario.accounts?.some(account => ![undefined, 'standard'].includes(account.behavior)));
+          if (!candidates.length) { notifyError('No Virtual accounts or allocation links to review.'); return; }
+          const chooser = document.createElement('select'); chooser.setAttribute('aria-label', 'Scenario to repair');
+          for (const scenario of candidates) { const option = document.createElement('option'); option.value = scenario.id; option.textContent = scenario.name; chooser.append(option); }
+          const { modal: chooseModal, close: closeChoose } = createModal();
+          const title = document.createElement('h3'); title.textContent = 'Choose scenario for Virtual link review'; chooseModal.append(title, chooser);
+          const go = document.createElement('button'); go.textContent = 'Review links'; go.className = 'icon-btn'; chooseModal.append(go);
+          go.addEventListener('click', () => {
+            const scenario = candidates.find(row => Number(row.id) === Number(chooser.value)); closeChoose();
+            openVirtualAccountsModal({ draft: scenario, onSaved: async (updated) => {
+              const data = structuredClone(currentAnalysis.data);
+              data.scenarios = data.scenarios.map(row => row.id === updated.id ? updated : row);
+              // Compare against the original source, retaining a complete audit
+              // of manual repairs in the downloadable change report.
+              currentAnalysis = analyzeAppDataUpgrade(currentSource.rawText, { sourceKind: currentAnalysis.sourceKind,
+                sourceLabel: currentAnalysis.sourceLabel, reviewedData: data });
+              showAnalysis();
+            } }).catch(error => notifyError(error.message));
+          });
+        },
         onChooseAnother: showChooser,
         onCancel: cancel
       });

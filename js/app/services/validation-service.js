@@ -10,7 +10,7 @@ import { parseStatement } from '../../shared/statement-utils.js';
 import { normalizeStatementMapping } from '../../shared/statement-mapping-utils.js';
 import { validateStatementPeriod, inStatementPeriod, normalizeAmountMatching } from '../../shared/statement-workflow-utils.js';
 import { validateVirtualBudgets } from '../../domain/calculations/virtual-budget.js';
-import { assertValidVirtualConfiguration } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
+import { assertValidVirtualConfiguration, resolveVariantVirtualBudgets } from '../../domain/queries/resolve-scenario-virtual-budgets.js';
 
 // Valid enum IDs from assets/lookup-data.json
 const VALID_ACCOUNT_TYPES      = [1, 2, 3, 4, 5];
@@ -867,6 +867,14 @@ function validateScenario(scenario) {
                 if (!Array.isArray(variant?.occurrences)) {
                     issues.push(issue(`${path}.occurrences`, `Must be an array`));
                     return;
+                }
+                if (variant.virtualBudgetAllocations !== undefined) {
+                    const budgetIssues = validateVirtualBudgets({ accounts: scenario.accounts, allocations: variant.virtualBudgetAllocations });
+                    budgetIssues.forEach(entry => issues.push(issue(`${path}.virtualBudgetAllocations`, entry.message)));
+                    if (!budgetIssues.length && isValidDate(variant.startDate) && isValidDate(variant.endDate)) {
+                        try { resolveVariantVirtualBudgets(scenario, variant); }
+                        catch (error) { issues.push(issue(`${path}.virtualBudgetAllocations`, error.message)); }
+                    }
                 }
                 const occurrenceKeys = variant.occurrences.map((item) => item?.occurrenceKey);
                 const duplicateKeys = occurrenceKeys.filter(

@@ -227,7 +227,8 @@ export function analyzeAppDataUpgrade(source, {
   now,
   applySafeRepairs = false,
   applyMigrationResolutions = false,
-  recoveryDecisions = []
+  recoveryDecisions = [],
+  reviewedData = null
 } = {}) {
   let original;
   try {
@@ -273,6 +274,10 @@ export function analyzeAppDataUpgrade(source, {
     candidate = original.schemaVersion === CURRENT_SCHEMA_VERSION
       ? sanitizeAppDataForWrite(original)
       : migrateAppData(original, now ? { now } : undefined);
+    if (reviewedData !== null) {
+      if (reviewedData.schemaVersion !== CURRENT_SCHEMA_VERSION) throw new Error('Reviewed data must use the current schema.');
+      candidate = reviewedData;
+    }
     candidate = sanitizeAppDataForWrite(candidate);
     candidate = JSON.parse(JSON.stringify(candidate));
   } catch (error) {

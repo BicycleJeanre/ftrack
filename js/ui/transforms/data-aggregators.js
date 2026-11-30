@@ -305,6 +305,7 @@ export function calculateResolvedOccurrenceTotals(occurrences = []) {
     };
 
     (Array.isArray(occurrences) ? occurrences : []).forEach((occurrence) => {
+        if (occurrence?.excludeFromUnscopedTotals) return;
         const typeId = Number(occurrence?.transactionTypeId);
         const hasCurrentDirection = typeId === MONEY_IN_ID || typeId === MONEY_OUT_ID;
         const baselineTypeId = Number(
@@ -316,8 +317,11 @@ export function calculateResolvedOccurrenceTotals(occurrences = []) {
         const baselineDirection = baselineTypeId === MONEY_IN_ID ? 1 : -1;
         const baselineAmount = Math.abs(Number(occurrence?.baselineAmount || 0));
         const plannedAmount = Math.abs(Number(occurrence?.plannedAmount || 0));
-        const actualAmount = Math.abs(Number(occurrence?.actualAmount || 0));
+        const actualAmount = occurrence?.virtualBudget
+            ? Number(occurrence.virtualActualAmount || 0)
+            : Math.abs(Number(occurrence?.actualAmount || 0));
         const status = normalizedStatus(occurrence);
+        const hasActual = status === 'actual' || Boolean(occurrence?.virtualBudget);
 
         if (hasBaselineDirection && baselineTypeId === MONEY_IN_ID) {
             totals.baselineIncome += baselineAmount;
@@ -326,10 +330,10 @@ export function calculateResolvedOccurrenceTotals(occurrences = []) {
         }
         if (hasCurrentDirection && typeId === MONEY_IN_ID) {
             if (status !== 'skipped') totals.currentPlannedIncome += plannedAmount;
-            if (status === 'actual') totals.actualIncome += actualAmount;
+            if (hasActual) totals.actualIncome += actualAmount;
         } else if (hasCurrentDirection) {
             if (status !== 'skipped') totals.currentPlannedExpenses += plannedAmount;
-            if (status === 'actual') totals.actualExpenses += actualAmount;
+            if (hasActual) totals.actualExpenses += actualAmount;
         }
 
         if (hasBaselineDirection) {
@@ -338,11 +342,14 @@ export function calculateResolvedOccurrenceTotals(occurrences = []) {
         if (hasCurrentDirection && status !== 'skipped') {
             totals.currentPlannedNet += direction * plannedAmount;
         }
-        if (hasCurrentDirection && status === 'actual') {
+        if (hasCurrentDirection && hasActual) {
             totals.actualNet += direction * actualAmount;
             if (occurrence?.isUnbudgetedActual || baselineAmount === 0) {
                 totals.unbudgetedActuals += direction * actualAmount;
             }
+        }
+        if (hasCurrentDirection && occurrence?.virtualBudget) {
+            totals.remainingCommitments += direction * Number(occurrence.remainingCommitmentAmount || 0);
         } else if (
             hasCurrentDirection &&
             status === 'planned' &&
