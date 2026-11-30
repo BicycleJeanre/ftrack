@@ -34,6 +34,17 @@ their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
 
+Workshop field-note correction (`f203c2c`) was promoted from `dev` to `main` on
+2026-11-30 following explicit deployment approval. GitHub Pages run
+`46390727194` succeeded; live SHA-256 checks matched the Business Model editor,
+Scenario Setup/solver editor, and shared field-note widget. The existing
+schema-48 rules remain unchanged. Validation included 263 passing unit tests
+(one existing emulator skip), 19 passing focused Workshop/notes browser tests,
+build smoke and workflow QC. The broader browser run passed 172 tests; its
+remaining selector failure was corrected and passed in the focused rerun.
+No financial documents, authentication settings, or user spreadsheets changed.
+Hard-refresh the app to see the Scenario Setup pencils and Setup notes button.
+
 On 2026-11-30, following explicit approval to promote to main, schema-48 working
 notes (`eb6a778`) were fast-forwarded from `dev` to `main` and published at
 `https://bicyclejeanre.github.io/ftrack/pages/ftrack.html`. GitHub Pages run
