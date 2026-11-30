@@ -431,3 +431,17 @@ Old tabs should be hard-refreshed before cloud sync or testing the new controls.
 The primary checkout and dev branch remain available for user testing/fixes;
 no user files or worktrees were removed. The unrelated spreadsheet remains
 untracked. No separate version tag was requested or created for this publication.
+
+### Production correction: zero-value rules
+
+After explicit user authorization, source `03c3618` was promoted from dev to
+main on 2026-11-30. GitHub Pages completed its build, and live hashes for the
+validator, schema normalizer, and review modal matched the tested source.
+Zero-value transaction rules now validate and upgrade unchanged. Missing,
+malformed, nonfinite, and negative amounts remain errors; invalid-value review
+controls retain original records and do not bypass validation. Verification:
+257 unit tests and 15 focused browser tests passed, with build smoke and all
+workflow QC passing. The Firebase emulator test remains skipped without Java.
+No schema version, Firestore rules, or financial records were changed by this
+publication. Main and dev remain available for user testing; no worktree or
+user file was removed.
