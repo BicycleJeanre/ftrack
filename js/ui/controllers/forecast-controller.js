@@ -59,11 +59,11 @@ import {
 import {
   loadMasterTransactionsGrid as loadMasterTransactionsGridCore,
   teardownRecurringRulesDetailGrid
-} from '../components/grids/transactions-grid.js?v=20260928-scenario-timeframe-charts-55';
+} from '../components/grids/transactions-grid.js?v=recurring-layout-fdb5596';
 import {
   loadPlanActualsGrid as loadPlanActualsGridCore,
   teardownPlanActualsGrid as teardownPlanActualsGridCore
-} from '../components/grids/plan-actuals-grid.js?v=20260927-secondary-account-shortcut-54';
+} from '../components/grids/plan-actuals-grid.js?v=recurring-layout-fdb5596';
 import {
   loadProjectionsSection as loadProjectionsSectionCore
 } from '../components/forecast/forecast-projections-section.js?v=20260928-scenario-timeframe-charts-55';

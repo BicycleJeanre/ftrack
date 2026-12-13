@@ -24,7 +24,7 @@ import {
   appendComparisonMetrics,
   buildComparisonOccurrences,
   renderComparisonTotals
-} from './plan-actuals-grid.js?v=20260927-secondary-account-shortcut-54';
+} from './plan-actuals-grid.js?v=recurring-layout-fdb5596';
 import { calculateResolvedOccurrenceTotals, calculateCapitalInterestTotals } from '../../transforms/data-aggregators.js';
 import { notifyError, notifySuccess, confirmDialog } from '../../../shared/notifications.js';
 import { normalizeCanonicalTransaction, mapEditToCanonical } from '../../transforms/transaction-row-transformer.js';
