@@ -1235,6 +1235,8 @@ async function loadMasterTransactionsGrid(
       return rulesOnly
         ? {
             ...workflow,
+            periodContext: presentation?.periodContext,
+            appendPeriodControls: presentation?.appendPeriodControls,
             showPlannedTransactions: true,
             showActualTransactions: false,
             transactionsMode: presentation?.mode === 'detail'

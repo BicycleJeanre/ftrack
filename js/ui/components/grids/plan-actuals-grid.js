@@ -249,7 +249,7 @@ function perspectiveType(typeId, primaryAccountId, secondaryAccountId, accountFi
   return null;
 }
 
-function buildComparisonOccurrences(occurrences, accountFilterId) {
+export function buildComparisonOccurrences(occurrences, accountFilterId) {
   return (Array.isArray(occurrences) ? occurrences : []).map((occurrence) => {
     const currentTypeId = perspectiveType(
       occurrence?.transactionTypeId,
@@ -343,7 +343,7 @@ function ensureModeToggle({ container, viewKey, view, onChange }) {
   });
 }
 
-function renderComparisonTotals(target, occurrences) {
+export function renderComparisonTotals(target, occurrences) {
   const totals = calculateResolvedOccurrenceTotals(occurrences);
   const money = (value) => formatCurrency(value || 0);
   renderTotalsCard(target, {
@@ -1559,6 +1559,28 @@ function buildOccurrenceActions({
   return actions;
 }
 
+export function appendComparisonMetrics(comparison, { baseline, planned, actual, variance }) {
+  [
+    ['Baseline', baseline],
+    ['Current', planned],
+    ['Actual', actual],
+    ['Variance', variance]
+  ].forEach(([label, value]) => {
+    const metric = document.createElement('div');
+    metric.className = 'plan-actuals-metric';
+    const labelEl = document.createElement('span');
+    labelEl.className = 'label';
+    labelEl.textContent = label;
+    const valueEl = document.createElement('span');
+    valueEl.className = `value ${value === null ? 'empty' : numValueClass(value)}`;
+    valueEl.textContent = value === null ? '—' : formatCurrency(value);
+    valueEl.title = valueEl.textContent;
+    metric.appendChild(labelEl);
+    metric.appendChild(valueEl);
+    comparison.appendChild(metric);
+  });
+}
+
 function renderOccurrenceCards({
   container,
   rows,
@@ -1743,25 +1765,7 @@ function renderOccurrenceCards({
       heading.insertBefore(badge, status);
     }
     const variance = (actualAmount ?? planned) - baseline;
-    [
-      ['Baseline', baseline],
-      ['Current', planned],
-      ['Actual', actual],
-      ['Variance', variance]
-    ].forEach(([label, value]) => {
-      const metric = document.createElement('div');
-      metric.className = 'plan-actuals-metric';
-      const labelEl = document.createElement('span');
-      labelEl.className = 'label';
-      labelEl.textContent = label;
-      const valueEl = document.createElement('span');
-      valueEl.className = `value ${value === null ? 'empty' : numValueClass(value)}`;
-      valueEl.textContent = value === null ? '—' : formatCurrency(value);
-      valueEl.title = valueEl.textContent;
-      metric.appendChild(labelEl);
-      metric.appendChild(valueEl);
-      comparison.appendChild(metric);
-    });
+    appendComparisonMetrics(comparison, { baseline, planned, actual, variance });
 
     const actions = buildOccurrenceActions({
       occurrence,
@@ -2314,20 +2318,7 @@ async function renderOccurrenceDetailTable({
   });
 }
 
-async function renderPeriodView({
-  container,
-  scenarioState,
-  state,
-  logger,
-  reload,
-  isRenderCurrent,
-  presentationMode = 'summary'
-}) {
-  if (!isRenderCurrent()) return;
-  const scenario = scenarioState?.get?.();
-  if (!scenario) return;
-  cleanupItemDetailDismissal(container);
-
+async function loadPeriodContext(scenario, state, isRenderCurrent) {
   const periodType = state?.getBudgetPeriodType?.() || 'Month';
   let periods = state?.getBudgetPeriods?.() || [];
   if (!periods.length) {
@@ -2361,6 +2352,89 @@ async function renderPeriodView({
         openCommitmentStartDate: scenario?.projection?.config?.openCommitmentStartDate ?? null
       })
     : { occurrences: [], diagnostics: [] };
+  return { periodType, periods, selectedId, startDate, endDate, resolved };
+}
+
+function appendPeriodControls(inlineFilters, { periods, selectedId, periodType }, state, reload) {
+  const periodOptions = periods.map((item) => ({
+    value: item.id,
+    label: item.label || String(item.id)
+  }));
+  const periodTypeOptions = ['Day', 'Week', 'Month', 'Quarter', 'Year']
+    .map((value) => ({ value, label: value }));
+
+  const inlinePeriodType = createSelect('plan-period-type-inline', periodTypeOptions, periodType);
+  const inlinePeriod = createSelect('plan-period-inline', periodOptions, selectedId);
+  inlinePeriod.setAttribute('aria-label', 'Period');
+
+  const setPeriodType = async (value) => {
+    inlinePeriodType.value = String(value ?? '');
+    state?.setBudgetPeriodType?.(value);
+    state?.setBudgetPeriods?.([]);
+    state?.setBudgetPeriod?.(null);
+    await reload();
+  };
+  inlinePeriodType.addEventListener('change', () => setPeriodType(inlinePeriodType.value));
+  const setPeriod = async (value) => {
+    inlinePeriod.value = String(value ?? '');
+    state?.setBudgetPeriod?.(value || null);
+    pendingEditor = null;
+    await reload();
+  };
+  inlinePeriod.addEventListener('change', () => setPeriod(inlinePeriod.value));
+  const movePeriod = async (offset) => {
+    const index = findPeriodIndexById(periods, state?.getBudgetPeriod?.());
+    const safeIndex = index < 0 ? 0 : index;
+    const nextIndex = Math.min(Math.max(safeIndex + offset, 0), Math.max(0, periods.length - 1));
+    await setPeriod(periods[nextIndex]?.id || null);
+  };
+  const buildNav = (periodSelect = null) => {
+    const nav = document.createElement('div');
+    nav.className = `period-nav${periodSelect ? ' plan-actuals-period-nav' : ''}`;
+    const previous = document.createElement('button');
+    previous.type = 'button';
+    previous.className = 'period-btn';
+    previous.textContent = '<';
+    previous.title = 'Previous period';
+    previous.addEventListener('click', (event) => {
+      event.preventDefault();
+      movePeriod(-1);
+    });
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'period-btn';
+    next.textContent = '>';
+    next.title = 'Next period';
+    next.addEventListener('click', (event) => {
+      event.preventDefault();
+      movePeriod(1);
+    });
+    nav.appendChild(previous);
+    if (periodSelect) nav.appendChild(periodSelect);
+    nav.appendChild(next);
+    return nav;
+  };
+
+  inlineFilters.appendChild(createHeaderFilterItem('View', inlinePeriodType, 'filter-period-type'));
+  inlineFilters.appendChild(createHeaderFilterItem('Period', buildNav(inlinePeriod), 'filter-period'));
+}
+
+async function renderPeriodView({
+  periodContext,
+  container,
+  scenarioState,
+  state,
+  logger,
+  reload,
+  isRenderCurrent,
+  presentationMode = 'summary'
+}) {
+  if (!isRenderCurrent()) return;
+  const scenario = scenarioState?.get?.();
+  if (!scenario) return;
+  cleanupItemDetailDismissal(container);
+
+  const { periodType, selectedId, startDate, endDate, resolved } = periodContext;
   const periodKey = `${periodType}|${startDate || ''}|${endDate || ''}`;
   const periodVariants = (scenario?.planning?.periodVariants || []).filter(
     (variant) => (
@@ -2405,10 +2479,6 @@ async function renderPeriodView({
     virtualButton.addEventListener('click', () => openVirtualAccountsModal({ scenarioId: scenario.id, startDate, endDate,
       onSaved: applyVariantScenario }).catch(error => notifyError(error.message)));
     controls.appendChild(virtualButton);
-    const periodOptions = periods.map((item) => ({
-      value: item.id,
-      label: item.label || String(item.id)
-    }));
     const groupOptions = [
       { value: '', label: 'None' },
       { value: 'status', label: 'Status' },
@@ -2426,11 +2496,6 @@ async function renderPeriodView({
       { value: 'captured', label: 'Baseline captured' },
       { value: 'live', label: 'Live' }
     ];
-    const periodTypeOptions = ['Day', 'Week', 'Month', 'Quarter', 'Year']
-      .map((value) => ({ value, label: value }));
-
-    const inlinePeriodType = createSelect('plan-period-type-inline', periodTypeOptions, periodType);
-    const inlinePeriod = createSelect('plan-period-inline', periodOptions, selectedId);
     const accountScope = state?.getBudgetAccountScope?.() || '';
     const inlineAccount = createSelect('plan-account-inline', [], '');
     const selectedAccountId = populateAccountSelect(inlineAccount, {
@@ -2479,23 +2544,6 @@ async function renderPeriodView({
       selectedVariantId
     );
     inlineVariant.setAttribute('aria-label', 'What-if snapshot');
-    inlinePeriod.setAttribute('aria-label', 'Period');
-
-    const setPeriodType = async (value) => {
-      inlinePeriodType.value = String(value ?? '');
-      state?.setBudgetPeriodType?.(value);
-      state?.setBudgetPeriods?.([]);
-      state?.setBudgetPeriod?.(null);
-      await reload();
-    };
-    inlinePeriodType.addEventListener('change', () => setPeriodType(inlinePeriodType.value));
-    const setPeriod = async (value) => {
-      inlinePeriod.value = String(value ?? '');
-      state?.setBudgetPeriod?.(value || null);
-      pendingEditor = null;
-      await reload();
-    };
-    inlinePeriod.addEventListener('change', () => setPeriod(inlinePeriod.value));
     const setAccount = async (value) => {
       inlineAccount.value = String(value ?? '');
       state?.setBudgetAccountFilterId?.(value ? Number(value) : null);
@@ -2530,39 +2578,6 @@ async function renderPeriodView({
       pendingEditor = null;
       await reload();
     });
-
-    const movePeriod = async (offset) => {
-      const index = findPeriodIndexById(periods, state?.getBudgetPeriod?.());
-      const safeIndex = index < 0 ? 0 : index;
-      const nextIndex = Math.min(Math.max(safeIndex + offset, 0), Math.max(0, periods.length - 1));
-      await setPeriod(periods[nextIndex]?.id || null);
-    };
-    const buildNav = (periodSelect = null) => {
-      const nav = document.createElement('div');
-      nav.className = `period-nav${periodSelect ? ' plan-actuals-period-nav' : ''}`;
-      const previous = document.createElement('button');
-      previous.type = 'button';
-      previous.className = 'period-btn';
-      previous.textContent = '<';
-      previous.title = 'Previous period';
-      previous.addEventListener('click', (event) => {
-        event.preventDefault();
-        movePeriod(-1);
-      });
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.className = 'period-btn';
-      next.textContent = '>';
-      next.title = 'Next period';
-      next.addEventListener('click', (event) => {
-        event.preventDefault();
-        movePeriod(1);
-      });
-      nav.appendChild(previous);
-      if (periodSelect) nav.appendChild(periodSelect);
-      nav.appendChild(next);
-      return nav;
-    };
 
     const addItem = () => {
       pendingEditor = {
@@ -2661,8 +2676,7 @@ async function renderPeriodView({
     inlineFilters.className = 'card-inline-filters plan-actuals-inline-filters plan-actuals-toolbar';
     inlineFilters.setAttribute('role', 'toolbar');
     inlineFilters.setAttribute('aria-label', 'Plan and actuals period controls');
-    inlineFilters.appendChild(createHeaderFilterItem('View', inlinePeriodType, 'filter-period-type'));
-    inlineFilters.appendChild(createHeaderFilterItem('Period', buildNav(inlinePeriod), 'filter-period'));
+    appendPeriodControls(inlineFilters, periodContext, state, reload);
     inlineFilters.appendChild(createHeaderFilterItem('Account', inlineAccount, 'filter-account'));
     inlineFilters.appendChild(createHeaderFilterItem('Status', inlineStatus, 'filter-status'));
     inlineFilters.appendChild(createHeaderFilterItem('Exceptions', inlineException, 'filter-exception'));
@@ -2897,23 +2911,27 @@ export async function loadPlanActualsGrid({
     }
   });
 
-  if (view === 'recurring') {
-    if (!isRenderCurrent()) return;
-    teardownPlanActualsGrid({
-      container,
-      teardownRecurringView: callbacks?.teardownRecurringView
-    });
-    await callbacks?.loadRecurringView?.(container, {
-      ...resolvedPresentation,
-      presentationMode: resolvedPresentation.mode
-    });
-    return;
-  }
-
   try {
+    const periodContext = await loadPeriodContext(scenario, state, isRenderCurrent);
+    if (!periodContext || !isRenderCurrent()) return;
+    if (view === 'recurring') {
+      teardownPlanActualsGrid({
+        container,
+        teardownRecurringView: callbacks?.teardownRecurringView
+      });
+      await callbacks?.loadRecurringView?.(container, {
+        ...resolvedPresentation,
+        presentationMode: resolvedPresentation.mode,
+        periodContext,
+        appendPeriodControls: toolbar => appendPeriodControls(toolbar, periodContext, state, reload)
+      });
+      return;
+    }
+
     if (!isRenderCurrent()) return;
     callbacks?.teardownRecurringView?.();
     await renderPeriodView({
+      periodContext,
       container,
       scenarioState,
       state,
@@ -2924,7 +2942,7 @@ export async function loadPlanActualsGrid({
     });
   } catch (error) {
     if (!isRenderCurrent()) return;
-    logger?.error?.('[PlanActuals] Failed to render period view', error);
+    logger?.error?.('[PlanActuals] Failed to render Plan & Actuals', error);
     notifyError(`Failed to load Plan & Actuals: ${error?.message || String(error)}`);
   }
 }

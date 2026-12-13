@@ -20,7 +20,12 @@ import {
   estimateInterestFromAccountRate,
   createTransactionGroupId
 } from '../../../domain/calculations/loan-allocation-utils.js';
-import { calculateCapitalInterestTotals } from '../../transforms/data-aggregators.js';
+import {
+  appendComparisonMetrics,
+  buildComparisonOccurrences,
+  renderComparisonTotals
+} from './plan-actuals-grid.js?v=20260927-secondary-account-shortcut-54';
+import { calculateResolvedOccurrenceTotals, calculateCapitalInterestTotals } from '../../transforms/data-aggregators.js';
 import { notifyError, notifySuccess, confirmDialog } from '../../../shared/notifications.js';
 import { normalizeCanonicalTransaction, mapEditToCanonical } from '../../transforms/transaction-row-transformer.js';
 import { findPeriodById, findPeriodIndexById, toPeriodId } from '../../../shared/period-window-utils.js';
@@ -824,6 +829,47 @@ function ensureTransactionTotalsContainer(container, gridContainer) {
   return totalsContainer;
 }
 
+function renderRecurringComparison(target, rows, periodContext, accountId) {
+  const byRule = new Map();
+  for (const row of rows) {
+    row.periodPayments = [];
+    for (const id of row.visibleSourceIds) byRule.set(id, row);
+  }
+  const payments = buildComparisonOccurrences(
+    periodContext.resolved.occurrences.filter(item => byRule.has(Number(item.sourceTransactionId))),
+    accountId
+  );
+  for (const payment of payments) {
+    byRule.get(Number(payment.sourceTransactionId)).periodPayments.push(payment);
+  }
+  for (const row of rows) {
+    const totals = calculateResolvedOccurrenceTotals(row.periodPayments);
+    row.periodForecast = totals.forecastNet;
+  }
+  target.classList.add('budget-totals-container', 'plan-actuals-totals');
+  renderComparisonTotals(target, payments);
+}
+
+function renderRuleMetrics(row) {
+  const comparison = document.createElement('div');
+  comparison.className = 'plan-actuals-comparison';
+  let baseline = 0;
+  let planned = 0;
+  let actual = null;
+  let variance = 0;
+  for (const payment of row.periodPayments) {
+    const original = Math.abs(Number(payment.baselineAmount || 0));
+    const current = payment.status === 'skipped' ? 0 : Math.abs(Number(payment.plannedAmount || 0));
+    const paid = payment.status === 'actual' ? Math.abs(Number(payment.actualAmount || 0)) : null;
+    baseline += original;
+    planned += current;
+    if (paid !== null) actual = (actual ?? 0) + (payment.transactionTypeId === 1 ? paid : -paid);
+    variance += (paid ?? current) - original;
+  }
+  appendComparisonMetrics(comparison, { baseline, planned, actual, variance });
+  return comparison;
+}
+
 function renderTransactionsSummaryTotals({
   totalsContainer,
   transactions,
@@ -897,7 +943,7 @@ function renderTransactionsSummaryList({
   };
 
   const list = document.createElement('div');
-  list.className = 'grid-summary-list';
+  list.className = rulesOnly ? 'grid-summary-list plan-actuals-list' : 'grid-summary-list';
   container.appendChild(list);
 
   if (!transactions || transactions.length === 0) {
@@ -920,9 +966,7 @@ function renderTransactionsSummaryList({
       .map((transaction) => [Number(transaction?.id), transaction])
       .filter(([id]) => Number.isFinite(id))
   );
-  const nextUnresolvedOccurrenceForRule = rulesOnly
-    ? buildNextUnresolvedRuleOccurrenceLookup(scenario)
-    : null;
+
   const { visibleAccounts, displayRows: perspectiveRows } = buildTransactionDisplayRows({
     transactions,
     splitSets,
@@ -1111,7 +1155,7 @@ function renderTransactionsSummaryList({
   const groupTotals = groupByField
     ? displayRows.reduce((totals, row) => {
         const key = String(row?.[groupByField] || '(ungrouped)');
-        const amount = Number(row?.plannedAmount ?? row?.amount ?? 0);
+        const amount = Number(row.periodForecast ?? row.plannedAmount ?? row.amount ?? 0);
         totals.set(key, Number(totals.get(key) || 0) + (Number.isFinite(amount) ? amount : 0));
         return totals;
       }, new Map())
@@ -1183,7 +1227,7 @@ function renderTransactionsSummaryList({
     const movementClass = displayTypeId === 1 ? 'money-in' : 'money-out';
     const card = document.createElement('div');
     card.className =
-      `grid-summary-card ${movementClass}${rulesOnly ? ' recurring-rule-card' : ''}`;
+      `grid-summary-card ${movementClass}${rulesOnly ? ' recurring-rule-card plan-actuals-item is-openable' : ''}`;
     card.dataset.sourceTransactionId = String(originalTransactionId);
     if (splitGroupId) card.dataset.splitGroupId = splitGroupId;
     if (cardSplitRole) card.dataset.splitRole = cardSplitRole;
@@ -1299,64 +1343,14 @@ function renderTransactionsSummaryList({
       ? `${secondaryFlowName} \u2192 ${primaryName}`
       : `${primaryName} \u2192 ${secondaryFlowName}`;
 
-    content.appendChild(flowEl);
+    if (!rulesOnly) content.appendChild(flowEl);
     if (rulesOnly) {
-      const description = document.createElement('div');
-      description.className = 'grid-summary-description recurring-rule-description';
-      description.textContent = editableTx?.description || 'Untitled rule';
+      const description = document.createElement('button');
+      description.type = 'button';
+      description.className = 'grid-summary-description plan-actuals-description recurring-rule-description';
+      description.textContent = editableTx.description || 'Untitled rule';
       content.appendChild(description);
-
-      const metadata = document.createElement('div');
-      metadata.className = 'recurring-rule-metadata';
-      const recurrenceMeta = document.createElement('span');
-      try {
-        recurrenceMeta.textContent =
-          `Repeat: ${getRecurrenceDescription(editableTx?.recurrence || null) || 'One time'}`;
-      } catch (_) {
-        recurrenceMeta.textContent = 'Repeat: One time';
-      }
-      const periodicMeta = document.createElement('span');
-      periodicMeta.textContent = 'Adjustment: loading…';
-      void (async () => {
-        try {
-          const label = await getPeriodicChangeDescription(editableTx?.periodicChange || null);
-          periodicMeta.textContent = `Adjustment: ${label || 'None'}`;
-        } catch (_) {
-          periodicMeta.textContent = 'Adjustment: None';
-        }
-      })();
-      const tagsMeta = document.createElement('span');
-      tagsMeta.textContent = `Tags: ${
-        Array.isArray(editableTx?.tags) && editableTx.tags.length ? editableTx.tags.join(', ') : 'None'
-      }`;
-      const nextMeta = document.createElement('span');
-      const nextOccurrence =
-        nextUnresolvedOccurrenceForRule?.(sourceCanonicalTx || tx) || null;
-      const nextDate =
-        nextOccurrence?.effectiveDate ||
-        nextOccurrence?.scheduledDate ||
-        null;
-      nextMeta.textContent = nextDate ? `Next: ${nextDate}` : 'Next: Ended';
-      metadata.appendChild(recurrenceMeta);
-      metadata.appendChild(periodicMeta);
-      metadata.appendChild(nextMeta);
-      metadata.appendChild(tagsMeta);
-      if (splitGroupId) {
-        const splitMeta = document.createElement('span');
-        const componentCount = Array.isArray(existingSplitSet?.components)
-          ? existingSplitSet.components.length
-          : 0;
-        splitMeta.textContent = `Line items: ${componentCount || 'linked'} component${
-          componentCount === 1 ? '' : 's'
-        }`;
-        metadata.appendChild(splitMeta);
-        const splitGuidance = document.createElement('span');
-        splitGuidance.className = 'recurring-rule-guidance';
-        splitGuidance.textContent =
-          'Edit all destination values together and apply them to this-and-future or the entire current series.';
-        metadata.appendChild(splitGuidance);
-      }
-      content.appendChild(metadata);
+      if (tx.periodPayments) content.appendChild(renderRuleMetrics(tx));
     }
 
     // Type badge for actions rail
@@ -2939,6 +2933,30 @@ function renderTransactionsSummaryList({
     });
 
     card.appendChild(header);
+    if (rulesOnly) {
+      header.classList.add('plan-actuals-heading-row');
+      title.classList.add('plan-actuals-counterparty');
+      typeSpan.classList.add('plan-actuals-status');
+      header.replaceChildren(title, amountEl, typeSpan);
+      const schedule = document.createElement('div');
+      schedule.className = 'plan-actuals-schedule-row recurring-rule-metadata';
+      const repeat = document.createElement('span');
+      repeat.className = 'plan-actuals-repeat';
+      repeat.textContent = 'Repeat: ' + tx.recurrenceSummary;
+      repeat.title = [
+        repeat.textContent,
+        tx.periodicChangeSummary !== 'None' && `Adjustment: ${tx.periodicChangeSummary}`,
+        tx.tagsSummary && `Tags: ${tx.tagsSummary}`,
+        splitGroupId && `Line items: ${existingSplitSet?.components?.length || 'linked'}`
+      ].filter(Boolean).join('\n');
+      const next = document.createElement('span');
+      next.className = 'grid-summary-date';
+      next.textContent = tx.nextOccurrence ? 'Next: ' + tx.nextOccurrence : 'Ended';
+      actions.classList.add('plan-actuals-actions');
+      schedule.append(repeat, next, actions);
+      card.appendChild(schedule);
+      form.prepend(flowEl);
+    }
     card.appendChild(content);
     card.appendChild(form);
 
@@ -3228,6 +3246,7 @@ export async function buildRecurringRulesDetailRows({
       splitSummary: splitGroupId
         ? `${groupRules.length} component${groupRules.length === 1 ? '' : 's'}`
         : '',
+      visibleSourceIds: [...visibleSourceIds],
       _sourceRule: rule,
       _sourceRules: groupRules,
       _detailsOpen: false
@@ -3236,6 +3255,7 @@ export async function buildRecurringRulesDetailRows({
 }
 
 async function renderRecurringRulesDetail({
+  periodContext,
   container,
   gridContainer,
   totalsContainer,
@@ -3297,19 +3317,7 @@ async function renderRecurringRulesDetail({
     return lastRecurringRulesDetailTable;
   }
 
-  renderTransactionsSummaryTotals({
-    totalsContainer,
-    transactions,
-    splitSets: scenario.splitTransactionSets || [],
-    accounts: scenario.accounts || [],
-    filterAccountId,
-    splitGroupFilter,
-    splitRoleFilter,
-    splitAccountGroupFilter,
-    splitAccountGroupLabelLookup,
-    prebuiltDisplayRows: rows,
-    title: 'PLAN RULE TOTALS'
-  });
+  renderRecurringComparison(totalsContainer, rows, periodContext, filterAccountId);
 
   gridContainer.innerHTML = '';
   gridContainer.classList.add('grid-detail', 'recurring-rules-detail-grid');
@@ -3802,6 +3810,10 @@ export async function loadMasterTransactionsGrid({
         inlineFilters.setAttribute('aria-label', rulesOnly
           ? 'Recurring plan rule controls'
           : 'Transaction controls');
+        if (rulesOnly) {
+          inlineFilters.classList.add('plan-actuals-inline-filters');
+          workflowConfig.appendPeriodControls(inlineFilters);
+        }
         inlineFilters.appendChild(createHeaderFilterItem('Account', accountFilterSelect, 'filter-account'));
         if (!rulesOnly) {
           inlineFilters.appendChild(createHeaderFilterItem('View', periodTypeSelect, 'filter-period-type'));
@@ -4048,6 +4060,8 @@ export async function loadMasterTransactionsGrid({
   }
 
   gridContainer.classList.remove('grid-detail');
+  gridContainer.classList.toggle('budget-grid', rulesOnly);
+  gridContainer.classList.toggle('plan-actuals-grid', rulesOnly);
   const totalsContainer = ensureTransactionTotalsContainer(container, gridContainer);
 
   try {
@@ -4159,6 +4173,7 @@ export async function loadMasterTransactionsGrid({
         });
       };
       const rulesTable = await renderRecurringRulesDetail({
+        periodContext: workflowConfig.periodContext,
         container,
         gridContainer,
         totalsContainer,
@@ -4993,19 +5008,23 @@ export async function loadMasterTransactionsGrid({
         });
       };
 
-      renderTransactionsSummaryTotals({
-        totalsContainer,
-        transactions: allTransactions,
-        splitSets: currentScenario.splitTransactionSets || [],
-        accounts: currentScenario.accounts || [],
-        filterAccountId: summaryFilterAccountId,
-        splitGroupFilter: summarySplitGroupFilter,
-        splitRoleFilter: summarySplitRoleFilter,
-        splitAccountGroupFilter: summarySplitAccountGroupFilter,
-        splitAccountGroupLabelLookup,
-        prebuiltDisplayRows: recurringLogicalRows,
-        title: rulesOnly ? 'PLAN RULE TOTALS' : null
-      });
+      if (rulesOnly) {
+        renderRecurringComparison(
+          totalsContainer, recurringLogicalRows, workflowConfig.periodContext, summaryFilterAccountId
+        );
+      } else {
+        renderTransactionsSummaryTotals({
+          totalsContainer,
+          transactions: allTransactions,
+          splitSets: currentScenario.splitTransactionSets || [],
+          accounts: currentScenario.accounts || [],
+          filterAccountId: summaryFilterAccountId,
+          splitGroupFilter: summarySplitGroupFilter,
+          splitRoleFilter: summarySplitRoleFilter,
+          splitAccountGroupFilter: summarySplitAccountGroupFilter,
+          splitAccountGroupLabelLookup
+        });
+      }
 
       renderTransactionsSummaryList({
         container: gridContainer,

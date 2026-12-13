@@ -323,7 +323,19 @@ test.describe('unified Plan & Actuals workflow', () => {
     await expect(recurringTab).toHaveAttribute('aria-selected', 'false');
     await expect(planSection).toContainText('Groceries budget');
 
+    const selectedPeriod = await page.locator('#plan-period-inline').inputValue();
     await recurringTab.click();
+    await expect(page.locator('#plan-period-inline')).toHaveValue(selectedPeriod);
+    await expect(totals.locator('.summary-card-title')).toHaveText('PLAN & ACTUALS');
+    await expect(totals.locator('.totals-group-title')).toHaveText([
+      'Baseline', 'Current Outlook', 'Performance & Exceptions'
+    ]);
+    const card = planSection.locator('.recurring-rule-card.plan-actuals-item').first();
+    await expect(card.locator('.plan-actuals-heading-row')).toBeVisible();
+    await expect(card.locator('.plan-actuals-schedule-row')).toBeVisible();
+    await expect(card.locator('.plan-actuals-metric .label')).toHaveText([
+      'Baseline', 'Current', 'Actual', 'Variance'
+    ]);
     await expect(recurringTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#budgetTable')).toContainText('Monthly salary');
     await expect(page.locator('#budgetTable')).toContainText('Groceries');
@@ -2014,7 +2026,7 @@ test.describe('recurring split rule editing', () => {
     await expect(interestRoleCard.locator('.grid-summary-amount')).toContainText('150');
     const interestOutMetric = page.locator(
       '#budgetTable #transactionsContent .total-metric',
-      { has: page.locator('.label', { hasText: /^Interest Out$/ }) }
+      { has: page.locator('.label', { hasText: /^Current Plan Net$/ }) }
     );
     await expect(interestOutMetric.locator('.value')).toContainText('150');
     await page.locator('#budgetSection #tx-split-role-filter-summary').selectOption('');
@@ -2030,7 +2042,7 @@ test.describe('recurring split rule editing', () => {
     await expect(interestAccountCard.locator('.grid-summary-amount')).toContainText('150');
     const interestInMetric = page.locator(
       '#budgetTable #transactionsContent .total-metric',
-      { has: page.locator('.label', { hasText: /^Interest In$/ }) }
+      { has: page.locator('.label', { hasText: /^Current Plan Net$/ }) }
     );
     await expect(interestInMetric.locator('.value')).toContainText('150');
     await page.locator('#budgetSection #tx-account-filter-select').selectOption('');

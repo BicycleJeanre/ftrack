@@ -91,7 +91,7 @@ test.describe('detail workflow reachability', () => {
     );
     await expect(rulesTable).toBeVisible();
     await expect(page.locator('#budgetTable #transactionsContent .summary-card-title'))
-      .toHaveText('PLAN RULE TOTALS');
+      .toHaveText('PLAN & ACTUALS');
 
     const headerTitles = rulesTable.locator('.tabulator-header .tabulator-col-title');
     for (const title of [
