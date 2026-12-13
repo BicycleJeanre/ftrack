@@ -2287,6 +2287,67 @@ export async function updateEntireSeries(
   );
 }
 
+function detachRuleOccurrences(scenario, sourceRuleById, timestamp, boundary = null, discardKey = null) {
+  const removedOccurrenceKeys = [];
+  const preservedHistory = [];
+  scenario.transactionOccurrences = (
+    scenario.transactionOccurrences || []
+  ).flatMap((storedOccurrence) => {
+    const remove = (
+      sourceRuleById.has(Number(storedOccurrence?.sourceTransactionId)) &&
+      (!boundary || storedOccurrence?.scheduledDate >= boundary)
+    );
+    if (!remove) return [storedOccurrence];
+
+    if (hasProtectedOccurrenceEvidence(storedOccurrence) && storedOccurrence.occurrenceKey !== discardKey) {
+      const preserved = convertSeriesHistoryToManual(
+        storedOccurrence,
+        sourceRuleById.get(Number(storedOccurrence?.sourceTransactionId)),
+        timestamp
+      );
+      preservedHistory.push({
+        previousOccurrenceKey: storedOccurrence?.occurrenceKey,
+        occurrenceKey: preserved.occurrenceKey,
+        scheduledDate: preserved.scheduledDate,
+        status: preserved.status
+      });
+      return [preserved];
+    }
+    removedOccurrenceKeys.push(storedOccurrence?.occurrenceKey);
+    return [];
+  });
+
+  return { removedOccurrenceKeys, preservedHistory };
+}
+
+// Delete only the selected revision. A later salary or loan revision may share
+// its series root, and a split must be removed with all its destinations.
+export async function deleteRecurringRulePermanently(scenarioId, ruleId) {
+  return runCommand(scenarioId, 'Recurring rule deleted permanently', (scenario, timestamp) => {
+    const rules = scenario.transactions || [];
+    const selected = rules.find((rule) => Number(rule.id) === Number(ruleId));
+    if (!selected || !isRecurringRule(selected)) {
+      throw new OccurrenceCommandError('recurring-rule-required', 'Select an existing recurring rule.');
+    }
+    const groupId = String(selected.transactionGroupId || '').trim();
+    const targets = groupId
+      ? rules.filter((rule) => String(rule.transactionGroupId || '').trim() === groupId)
+      : [selected];
+    const byId = new Map(targets.map((rule) => [Number(rule.id), rule]));
+    const history = detachRuleOccurrences(scenario, byId, timestamp);
+    scenario.transactions = rules.filter((rule) => !byId.has(Number(rule.id)));
+    for (const rule of scenario.transactions) {
+      const predecessor = byId.get(Number(rule.supersedesTransactionId));
+      if (predecessor) rule.supersedesTransactionId = predecessor.supersedesTransactionId ?? null;
+    }
+    if (groupId) {
+      scenario.splitTransactionSets = (scenario.splitTransactionSets || [])
+        .filter((set) => String(set.id).trim() !== groupId);
+    }
+    return { removedTransactionIds: [...byId.keys()], ...history };
+  });
+}
+
 export async function endSeries(
   scenarioId,
   occurrenceKey,
@@ -2337,20 +2398,6 @@ export async function endSeries(
         affectedRules.map((rule) => Number(rule?.id))
       );
 
-      const protectedFuture = (scenario.transactionOccurrences || []).filter(
-        (storedOccurrence) => (
-          affectedSourceIds.has(Number(storedOccurrence?.sourceTransactionId)) &&
-          storedOccurrence?.scheduledDate >= boundary &&
-          !(
-            canDiscardSkippedBoundary &&
-            storedOccurrence?.occurrenceKey === occurrenceKey
-          ) &&
-          hasProtectedOccurrenceEvidence(storedOccurrence)
-        )
-      );
-      const protectedOccurrenceKeys = new Set(
-        protectedFuture.map((storedOccurrence) => storedOccurrence?.occurrenceKey)
-      );
       const sourceRuleById = new Map(
         affectedRules.map((rule) => [Number(rule?.id), rule])
       );
@@ -2382,34 +2429,9 @@ export async function endSeries(
         });
       }
 
-      const removedOccurrenceKeys = [];
-      const preservedHistory = [];
-      scenario.transactionOccurrences = (
-        scenario.transactionOccurrences || []
-      ).flatMap((storedOccurrence) => {
-        const remove = (
-          affectedSourceIds.has(Number(storedOccurrence?.sourceTransactionId)) &&
-          storedOccurrence?.scheduledDate >= boundary
-        );
-        if (!remove) return [storedOccurrence];
-
-        if (protectedOccurrenceKeys.has(storedOccurrence?.occurrenceKey)) {
-          const preserved = convertSeriesHistoryToManual(
-            storedOccurrence,
-            sourceRuleById.get(Number(storedOccurrence?.sourceTransactionId)) || sourceRule,
-            timestamp
-          );
-          preservedHistory.push({
-            previousOccurrenceKey: storedOccurrence?.occurrenceKey,
-            occurrenceKey: preserved.occurrenceKey,
-            scheduledDate: preserved.scheduledDate,
-            status: preserved.status
-          });
-          return [preserved];
-        }
-        removedOccurrenceKeys.push(storedOccurrence?.occurrenceKey);
-        return [];
-      });
+      const { removedOccurrenceKeys, preservedHistory } = detachRuleOccurrences(
+        scenario, sourceRuleById, timestamp, boundary, canDiscardSkippedBoundary ? occurrenceKey : null
+      );
 
       return {
         occurrenceKey,

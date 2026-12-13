@@ -1528,6 +1528,31 @@ test('updateSplitSeries entire-series scope updates later split segments without
   );
 });
 
+test('permanent deletion removes only the selected revision and keeps actual history', async () => {
+  await OccurrenceManager.markActual(1, 'tx:10|date:2026-01-15|role:none', {
+    actualAmount: 105, actualDate: '2026-01-15'
+  });
+  await OccurrenceManager.updateThisAndFuture(
+    1, 'tx:10|date:2026-03-15|role:none', { amount: 150 }
+  );
+  await OccurrenceManager.deleteRecurringRulePermanently(1, 10);
+  const current = await scenario();
+  assert.deepEqual(current.transactions.map(rule => rule.amount), [150]);
+  assert.equal(current.transactions[0].supersedesTransactionId, null);
+  assert.equal(current.transactionOccurrences[0].actualAmount, 105);
+  assert.equal(current.transactionOccurrences[0].sourceTransactionId, null);
+  const payments = resolveWindow(current, '2026-01-01', '2026-04-30');
+  assert.deepEqual(payments.map(item => item.forecastAmount), [105, 150, 150]);
+});
+
+test('permanent deletion of a split removes every leg and its allocation', async () => {
+  await seed(splitData());
+  await OccurrenceManager.deleteRecurringRulePermanently(1, 11);
+  const current = await scenario();
+  assert.deepEqual(current.transactions, []);
+  assert.deepEqual(current.splitTransactionSets, []);
+});
+
 test('endSeries truncates a recurring rule before the boundary and preserves past actuals', async () => {
   await OccurrenceManager.markActual(
     1,

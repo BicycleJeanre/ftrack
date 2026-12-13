@@ -248,21 +248,9 @@ function getNextUnresolvedRuleOccurrence({ rule, scenario }) {
   const today = formatDateOnly(new Date());
   const projectionStart = scenario?.timeframe?.startDate || scenario?.projection?.config?.startDate || today;
   const searchStart = projectionStart > today ? projectionStart : today;
-  const rootId = Number(rule?.seriesRootId || rule?.id);
-  const lineage = (scenario?.transactions || [])
-    .filter((candidate) => Number(candidate?.seriesRootId || candidate?.id) === rootId);
-  if (!lineage.length) lineage.push(rule);
-
   const fallbackEnd = parseDateOnly(searchStart);
   fallbackEnd.setFullYear(fallbackEnd.getFullYear() + 20);
-  const openEnded = lineage.some((candidate) => !(
-    candidate?.activeTo || candidate?.recurrence?.endDate
-  ));
-  const lineageEnd = lineage.reduce((latest, candidate) => {
-    const candidateEnd = candidate?.activeTo || candidate?.recurrence?.endDate || null;
-    return candidateEnd && (!latest || candidateEnd > latest) ? candidateEnd : latest;
-  }, null);
-  const searchEnd = openEnded ? formatDateOnly(fallbackEnd) : lineageEnd;
+  const searchEnd = rule.activeTo || rule.recurrence?.endDate || formatDateOnly(fallbackEnd);
   if (!searchEnd || searchEnd < searchStart) return null;
 
   const { occurrences } = resolveScenarioOccurrences({
@@ -271,23 +259,9 @@ function getNextUnresolvedRuleOccurrence({ rule, scenario }) {
     endDate: searchEnd
   });
 
-  // Future-scoped edits can split one logical series into multiple rule
-  // segments. Search the whole lineage so an actual/skipped first occurrence
-  // does not make the rule appear to have no editable future occurrence.
-  const lineageIds = new Set(
-    lineage.map((candidate) => Number(candidate?.id))
-  );
-  lineageIds.add(Number(rule?.id));
-  const targetRole = String(rule?.transactionGroupRole || '').trim().toLowerCase();
-
-  return occurrences.find((occurrence) => (
-    lineageIds.has(Number(occurrence?.sourceTransactionId)) &&
-    occurrence?.status === 'planned' &&
-    (
-      !targetRole ||
-      String(occurrence?.transactionGroupRole || '').trim().toLowerCase() === targetRole
-    )
-  )) || null;
+  return occurrences.find((occurrence) =>
+    Number(occurrence.sourceTransactionId) === Number(rule.id) && occurrence.status === 'planned'
+  ) || null;
 }
 
 function buildNextUnresolvedRuleOccurrenceLookup(scenario) {
@@ -303,36 +277,14 @@ function buildNextUnresolvedRuleOccurrenceLookup(scenario) {
     startDate: searchStart,
     endDate: formatDateOnly(fallbackEnd)
   });
-  const sourceRuleById = new Map(
-    (scenario?.transactions || [])
-      .map((rule) => [Number(rule?.id), rule])
-      .filter(([id]) => Number.isFinite(id))
-  );
-  const firstByLineageRole = new Map();
-
-  (occurrences || []).forEach((occurrence) => {
-    if (occurrence?.status !== 'planned') return;
-    const sourceRule = sourceRuleById.get(Number(occurrence?.sourceTransactionId));
-    if (!sourceRule) return;
-    const rootId = Number(sourceRule?.seriesRootId || sourceRule?.id);
-    if (!Number.isFinite(rootId)) return;
-    const role = String(occurrence?.transactionGroupRole || '').trim().toLowerCase();
-    const exactKey = `${rootId}|${role}`;
-    const anyRoleKey = `${rootId}|*`;
-    if (!firstByLineageRole.has(exactKey)) {
-      firstByLineageRole.set(exactKey, occurrence);
+  const firstByRule = new Map();
+  for (const occurrence of occurrences || []) {
+    const id = Number(occurrence.sourceTransactionId);
+    if (occurrence.status === 'planned' && !firstByRule.has(id)) {
+      firstByRule.set(id, occurrence);
     }
-    if (!firstByLineageRole.has(anyRoleKey)) {
-      firstByLineageRole.set(anyRoleKey, occurrence);
-    }
-  });
-
-  return (rule) => {
-    const rootId = Number(rule?.seriesRootId || rule?.id);
-    if (!Number.isFinite(rootId)) return null;
-    const role = String(rule?.transactionGroupRole || '').trim().toLowerCase();
-    return firstByLineageRole.get(`${rootId}|${role || '*'}`) || null;
-  };
+  }
+  return (rule) => firstByRule.get(Number(rule?.id)) || null;
 }
 
 async function ensureInterestAccountForPayload({ scenarioId, scenario, payload }) {
@@ -1284,9 +1236,12 @@ function renderTransactionsSummaryList({
     typeSelect.className = 'grid-summary-input';
     typeSelect.innerHTML = `<option value="1">Money In</option><option value="2">Money Out</option>`;
     typeSelect.value = String(editableTypeId);
-    if (inlineSplitEditable) {
-      typeSelect.title =
-        'Edits the canonical split direction; the collapsed card follows the selected account perspective.';
+    // Keep the saved movement relative to the original primary account.
+    // The editor labels and card both face the account selected in the filter.
+    const reverseMovement = isRecurringLogicalRow && displayTypeId !== editableTypeId;
+    if (reverseMovement) {
+      typeSelect.options[0].textContent = 'Money Out';
+      typeSelect.options[1].textContent = 'Money In';
     }
 
     // -- Account selects --
@@ -1450,6 +1405,33 @@ function renderTransactionsSummaryList({
     }
     actions.appendChild(duplicateBtn);
     actions.appendChild(deleteBtn);
+    if (rulesOnly && (!splitGroupId || hasExistingSplitSeries)) {
+      const removeRule = document.createElement('button');
+      removeRule.type = 'button';
+      removeRule.className = 'icon-btn';
+      removeRule.title = 'Delete recurring rule permanently';
+      removeRule.setAttribute('aria-label', removeRule.title);
+      removeRule.textContent = '🗑';
+      removeRule.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        const target = splitGroupId ? 'this split rule and all its destinations' : 'this rule';
+        const label = editableTx.description || flowEl.textContent;
+        if (!await confirmDialog(
+          `Permanently delete ${target} for “${label}”? This removes its planned payments. ` +
+          'Actuals, skipped items and captured baselines will be kept as one-time history.'
+        )) return;
+        try {
+          await OccurrenceManager.deleteRecurringRulePermanently(
+            tx._scenarioId || scenario.id, originalTransactionId
+          );
+          await refreshAfterMutation();
+          notifySuccess('Recurring rule deleted permanently.');
+        } catch (error) {
+          notifyError(error?.message || 'Could not delete the recurring rule.');
+        }
+      });
+      actions.appendChild(removeRule);
+    }
     header.appendChild(actions);
 
     const form = document.createElement('div');
@@ -1993,6 +1975,12 @@ function renderTransactionsSummaryList({
     };
 
     const updateHeaderView = () => {
+      if (isRecurringLogicalRow) {
+        // Closing an editor must not replace the filtered amount, counterparty
+        // or movement with values from the underlying rule.
+        updateEditorAccountLabels(Number(typeSelect.value));
+        return;
+      }
       const selectedPrimary = primaryAccountSelect.value
         ? findAccountName(Number(primaryAccountSelect.value)) || ''
         : primaryName;
@@ -2077,11 +2065,7 @@ function renderTransactionsSummaryList({
     };
     card.addEventListener('ftrack:close-item-details', exitEdit);
 
-    if (isRecurringLogicalRow) {
-      updateEditorAccountLabels(editableTypeId);
-    } else {
-      updateHeaderView();
-    }
+    updateHeaderView();
 
     const setupInlineEditor = (displayEl, inputEl) => {
       let originalValue = '';
@@ -3435,6 +3419,7 @@ async function renderRecurringRulesDetail({
         container: details,
         scenario,
         transactions: [row.getData()._sourceRule],
+        prebuiltDisplayRows: [row.getData()],
         splitSets: scenario.splitTransactionSets || [],
         accounts: scenario.accounts || [],
         filterAccountId: null,

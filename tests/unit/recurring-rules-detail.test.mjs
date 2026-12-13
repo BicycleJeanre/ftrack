@@ -248,3 +248,16 @@ test('recurring detail reports the next unresolved occurrence', async () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].nextOccurrence, '2099-02-15');
 });
+
+test('an ended salary does not show its replacement as its next payment', async () => {
+  const transactions = [
+    plannedRule({ activeTo: '2099-01-14', recurrence: monthlyRecurrence('2098-12-15', '2099-01-14'),
+      activeFrom: '2098-12-15', effectiveDate: '2098-12-15' }),
+    plannedRule({ id: 11, seriesRootId: 10, supersedesTransactionId: 10 })
+  ];
+  const rows = await buildRecurringRulesDetailRows({
+    transactions, accounts, scenario: scenarioWith({ transactions })
+  });
+  assert.ok(!rows.find(row => row.originalTransactionId === 10).nextOccurrence);
+  assert.equal(rows.find(row => row.originalTransactionId === 11).nextOccurrence, '2099-01-15');
+});

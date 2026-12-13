@@ -1599,6 +1599,17 @@ test.describe('unified Plan & Actuals workflow', () => {
     expect(februaryKey).toContain('2026-02-10');
   });
 
+  test('deletes a selected recurring rule after confirmation', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Recurring', exact: true }).click();
+    const rule = page.locator('.recurring-rule-card[data-source-transaction-id="1001"]');
+    await rule.getByRole('button', { name: 'Delete recurring rule permanently' }).click();
+    await confirmDialog(page);
+    await expect(rule).toHaveCount(0);
+    await waitForScenario(page, scenario => !scenario.transactions.some(
+      item => Number(item.id) === 1001
+    ), 'selected recurring rule permanently removed');
+  });
+
   test('keeps Recurring Money In edits canonical under a secondary-account filter', async ({ page }) => {
     await page.getByRole('tab', { name: 'Recurring', exact: true }).click();
     const accountFilter = page.locator('#budgetSection #tx-account-filter-select');
@@ -1617,6 +1628,10 @@ test.describe('unified Plan & Actuals workflow', () => {
     await expect(form).toBeVisible();
     await expect(editorField(form, 'Receiving account').locator('select')).toHaveValue('1');
     await expect(editorField(form, 'Source account').locator('select')).toHaveValue('4');
+    await expect(editorField(form, 'Movement').locator('option:checked')).toHaveText('Money Out');
+    await salaryRule.evaluate(card => card.dispatchEvent(new Event('ftrack:close-item-details')));
+    await expect(salaryRule.locator('.grid-summary-type')).toHaveText('Money Out');
+    await salaryRule.locator('.recurring-rule-description').click();
     await expect(editorField(form, 'Movement').locator('select')).toHaveValue('1');
     await expect(
       editorField(form, 'Source account').locator('option[value="1"]')
