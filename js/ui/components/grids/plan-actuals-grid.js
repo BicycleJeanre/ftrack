@@ -31,6 +31,8 @@ import * as OccurrenceManager from '../../../app/managers/occurrence-manager.js?
 import * as PeriodVariantManager from '../../../app/managers/period-variant-manager.js?v=20260927-period-what-if-53';
 import * as AccountManager from '../../../app/managers/account-manager.js';
 import { isPartialPayment, outstandingPayment } from '../../../shared/payment-utils.js';
+import { planActualTrendPoints } from '../../../shared/trend-series.js';
+import { renderFinancialTrendChart } from '../widgets/financial-trend-chart.js';
 function editBudgetAccount(scenarioId, accountId, allocationId) {
   document.dispatchEvent(new CustomEvent('forecast:editAccount', { detail: { scenarioId, accountId, allocationId } }));
 }
@@ -327,7 +329,8 @@ function ensureModeToggle({ container, viewKey, view, onChange }) {
   switcher.innerHTML = '';
   [
     { id: 'period', label: 'Period' },
-    { id: 'recurring', label: 'Recurring' }
+    { id: 'recurring', label: 'Recurring' },
+    { id: 'chart', label: 'Chart' }
   ].forEach((mode) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -2715,15 +2718,15 @@ async function renderPeriodView({
     inlineFilters.setAttribute('aria-label', 'Plan and actuals period controls');
     appendPeriodControls(inlineFilters, periodContext, state, reload);
     inlineFilters.appendChild(createHeaderFilterItem('Account', inlineAccount, 'filter-account'));
-    inlineFilters.appendChild(createHeaderFilterItem('Status', inlineStatus, 'filter-status'));
+    inlineFilters.appendChild(createHeaderFilterItem(presentationMode === 'chart' ? 'Lines' : 'Status', inlineStatus, 'filter-status'));
     inlineFilters.appendChild(createHeaderFilterItem('Exceptions', inlineException, 'filter-exception'));
     inlineFilters.appendChild(createHeaderFilterItem('History', inlineHistory, 'filter-history'));
-    inlineFilters.appendChild(createHeaderFilterItem('Group', inlineGroup, 'filter-group'));
+    if (presentationMode !== 'chart') inlineFilters.appendChild(createHeaderFilterItem('Group', inlineGroup, 'filter-group'));
     inlineFilters.appendChild(createHeaderFilterItem('Snapshot', inlineVariant, 'filter-variant'));
     const actions = document.createElement('div');
     actions.className = 'plan-actuals-toolbar-actions';
     actions.setAttribute('aria-label', 'Period actions');
-    actions.appendChild(addInline);
+    if (presentationMode !== 'chart') actions.appendChild(addInline);
     actions.appendChild(addVariantInline);
     if (activeVariant) actions.appendChild(deleteVariantInline);
     else actions.appendChild(baselineManagerInline);
@@ -2734,7 +2737,7 @@ async function renderPeriodView({
 
   const accountFilterId = state?.getBudgetAccountFilterId?.();
   const statusFilter = String(state?.getBudgetStatusFilter?.() || '');
-  const statusOccurrences = statusFilter
+  const statusOccurrences = statusFilter && presentationMode !== 'chart'
     ? viewResolved.occurrences.filter((occurrence) => occurrence.virtualBudget
       ? statusFilter === 'actual' ? occurrence.virtualActualAmount !== 0 : occurrence.remainingCommitmentAmount > 0
       : occurrence?.status === statusFilter || statusFilter === 'planned' && isPartialPayment(occurrence))
@@ -2804,6 +2807,16 @@ async function renderPeriodView({
   container.appendChild(grid);
 
   renderComparisonTotals(totals, totalsOccurrences);
+
+  if (presentationMode === 'chart') {
+    const series = [
+      { key: 'planned', label: 'Planned', color: 'var(--accent-primary)', dashed: true },
+      { key: 'actual', label: 'Actual', color: 'var(--color-positive)' }
+    ].filter(line => !statusFilter || line.key === statusFilter);
+    renderFinancialTrendChart({ container: grid, points: planActualTrendPoints(totalsOccurrences, { startDate, endDate }), series,
+      title: 'Plan & Actuals trend', description: 'Daily net movement, not account balances. Planned dates and actual payment dates are shown separately. Money out is negative; partial payments show only the amount paid.' });
+    return;
+  }
 
   const closeCardEditor = (editor, card = editor.closest('.plan-actuals-item')) => {
     editor.remove();
@@ -2975,7 +2988,7 @@ export async function loadPlanActualsGrid({
       logger,
       reload,
       isRenderCurrent,
-      presentationMode: resolvedPresentation.mode
+      presentationMode: view === 'chart' ? 'chart' : resolvedPresentation.mode
     });
   } catch (error) {
     if (!isRenderCurrent()) return;

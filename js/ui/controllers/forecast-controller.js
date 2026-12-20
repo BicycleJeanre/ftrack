@@ -65,10 +65,10 @@ import {
 import {
   loadPlanActualsGrid as loadPlanActualsGridCore,
   teardownPlanActualsGrid as teardownPlanActualsGridCore
-} from '../components/grids/plan-actuals-grid.js?v=recurring-layout-fdb5596';
+} from '../components/grids/plan-actuals-grid.js?v=financial-trends-1';
 import {
   loadProjectionsSection as loadProjectionsSectionCore
-} from '../components/forecast/forecast-projections-section.js?v=20260928-scenario-timeframe-charts-55';
+} from '../components/forecast/forecast-projections-section.js?v=financial-trends-1';
 import { renderBudgetReviewReminders } from '../components/forecast/budget-review-reminders.js';
 import { openScenarioNotes } from '../components/modals/scenario-notes-modal.js';
 

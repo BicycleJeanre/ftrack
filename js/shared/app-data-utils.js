@@ -175,7 +175,7 @@ export function normalizeUiState(raw) {
     typeof base.planActualsWorkspaceByScenario === 'object'
       ? base.planActualsWorkspaceByScenario
       : {};
-  const periodViews = new Set(['period', 'recurring']);
+  const periodViews = new Set(['period', 'recurring', 'chart']);
   const periodGroups = new Set(['', 'status', 'movement', 'repeat']);
   const periodStatuses = new Set(['', 'planned', 'actual']);
   const periodHistoryFilters = new Set(['', 'closed', 'captured', 'live']);

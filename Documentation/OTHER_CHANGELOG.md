@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Plan & Actuals Chart view with planned/actual/both line selection, plus
+  projection balance and money-in/out line trends using shared chart styling.
 - Partial payments in the existing item editor: record actuals while keeping a
   payment open; complete or reopen without deleting paid amounts. Remaining
   commitments flow through totals, projections and Virtual envelopes. Paid line

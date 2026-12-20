@@ -24,6 +24,12 @@ their specialized views are useful.
 
 - **Period**: the live occurrence plan and actuals for a selected period.
 - **Recurring**: the reusable transaction rules that produce future occurrences.
+- **Chart**: a line chart of daily planned and actual net movement in the selected
+  period. Use **Lines** to show Planned, Actual, or Both. The account, history,
+  exception and what-if snapshot filters still apply. Chart selection survives
+  a reload. Outgoing amounts are negative; this is movement, not account balance.
+  Actual payment lines use their own dates, including partial payments. Skipped
+  entries do not contribute. Switch back to Period to edit transactions.
 
 ## 3.0 Build and Adjust the Plan
 
@@ -138,6 +144,27 @@ occurrences**.
 5.3 The Projections header shows **Current**, **Stale · refreshing**, or **Pending**.
 
 5.4 A matching actual replaces its planned occurrence. Skipped items are excluded. Overdue open commitments can be carried forward according to the projection configuration.
+
+5.5 In **Display**, choose **Balance trend** for closing balances or **Money
+in/out trend** for per-period flows. The latter has a **Lines** selector for
+Money in, Money out, or Both; money out is shown below zero. Use the existing
+account/group and period filters, including All periods for the full scenario.
+Table and Cash flow (bars) remain available. Charts are read-only and show the
+same generated projection data; refresh stale projections before comparing.
+
+### Trend view implementation handoff (pending promotion)
+
+Implemented in the existing `/Users/jay/gr/ftrack` checkout on
+`codex/persistent-agent-connections`, continuing from `893a41f` so the pending
+six-month agent pairing work is preserved. Production base is `cbd88ab`.
+The shared SVG renderer and presentation-only aggregations do not change
+financial records, calculation rules, schema version or Firebase rules. The
+checkout is retained for testing and the next authorized promotion; no linked
+worktree or cleanup of user files was needed.
+Validation: all 182 browser tests and 281 unit tests passed, with one existing
+Firebase emulator unit test skipped. Build smoke and workflow QC passed. The
+browser coverage includes line selection, reload persistence, phone layout,
+signed outgoing values and switching between chart/card/table presentations.
 
 ## 6.0 Period Controls
 

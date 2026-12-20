@@ -19,11 +19,14 @@ import {
 
 import { getScenario, getScenarioPeriods } from '../../../app/services/data-service.js';
 import { generateProjections } from '../../../domain/calculations/projection-engine.js?v=20260901-strategy-matrix-35';
+import { projectionTrendPoints } from '../../../shared/trend-series.js';
+import { renderFinancialTrendChart } from '../widgets/financial-trend-chart.js';
 
 
 const projectionsGridState = new GridStateManager('projections');
 let lastProjectionsTable = null;
 let projectionsDisplayMode = 'table';
+let projectionTrendSeries = '';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -83,6 +86,19 @@ function appendSvgText(svg, text, x, y, className, anchor = 'start') {
 }
 
 function renderProjectionChart({ container, rows = [], mode = 'balance' }) {
+  if (mode === 'balance' || mode === 'flow-trend') {
+    const series = mode === 'balance'
+      ? [{ key: 'balance', label: 'Projected balance', color: 'var(--accent-primary)' }]
+      : [
+        { key: 'income', label: 'Projected money in', color: 'var(--color-positive)' },
+        { key: 'expenses', label: 'Projected money out', color: 'var(--color-negative)', dashed: true }
+      ].filter(line => !projectionTrendSeries || line.key === projectionTrendSeries);
+    renderFinancialTrendChart({ container, points: projectionTrendPoints(rows), series,
+      title: mode === 'balance' ? 'Projected balance trend' : 'Projected money in and money out trend',
+      description: mode === 'balance' ? 'Closing balances for each date in the selected account and period filters. Select All periods to see the full scenario trend.'
+        : 'Money in and money out per projection period, not cumulative balances. Money out is shown below zero.' });
+    return;
+  }
   container.innerHTML = '';
   container.className = 'grid-container projections-grid projection-chart-host';
   const points = aggregateProjectionRowsByDate(rows);
@@ -830,6 +846,7 @@ async function buildProjectionsHeaderControls({
   [
     { value: 'table', label: 'Table' },
     { value: 'balance', label: 'Balance trend' },
+    { value: 'flow-trend', label: 'Money in/out trend' },
     { value: 'cashflow', label: 'Cash flow' }
   ].forEach(({ value, label }) => {
     const option = document.createElement('option');
@@ -989,6 +1006,15 @@ async function buildProjectionsHeaderControls({
   inlineFilters.appendChild(createHeaderFilterItem('', inlinePeriodNav, 'filter-period-nav'));
   inlineFilters.appendChild(createHeaderFilterItem('Group', inlineGroupSelect, 'filter-group'));
   inlineFilters.appendChild(createHeaderFilterItem('Display', inlineDisplaySelect, 'filter-display'));
+  if (projectionsDisplayMode === 'flow-trend') {
+    const lines = document.createElement('select'); lines.className = 'input-select'; lines.id = 'projections-trend-lines';
+    for (const [value, label] of [['', 'Both'], ['income', 'Money in'], ['expenses', 'Money out']]) {
+      const option = document.createElement('option'); option.value = value; option.textContent = label; lines.append(option);
+    }
+    lines.value = projectionTrendSeries;
+    lines.addEventListener('change', async () => { projectionTrendSeries = lines.value; await reload(); });
+    inlineFilters.appendChild(createHeaderFilterItem('Lines', lines));
+  }
 
   const inlineRegenBtn = document.createElement('button');
   inlineRegenBtn.className = 'icon-btn card-inline-action';

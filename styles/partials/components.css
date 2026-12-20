@@ -2983,3 +2983,15 @@ body .statement-review-grid.tabulator .tabulator-row.tabulator-group { position:
 .projection-chart-key--balance { background: var(--accent-primary); }
 .projection-chart-key--in { background: var(--color-positive); }
 .projection-chart-key--out { background: var(--color-negative); }
+
+.financial-trend-chart {
+  width: 100%;
+  min-width: 560px;
+  min-height: 260px;
+}
+.financial-trend-point {
+  fill: var(--bg-primary);
+  stroke-width: 2;
+}
+.financial-trend-point:focus { r: 6; outline: none; stroke-width: 4; }
+.financial-trend-host > p { margin: 0; font-size: 0.78rem; }
