@@ -19,6 +19,10 @@ import {
 
 const VALID_STATUSES = new Set(['planned', 'actual', 'skipped']);
 const VALID_ORIGINS = new Set(['generated', 'manual', 'migrated']);
+function completionValue(value) {
+  if (typeof value !== 'boolean') throw new OccurrenceCommandError('invalid-payment-completion', 'Payment complete must be true or false.');
+  return value;
+}
 const VALID_SPLIT_STRATEGIES = new Set(['auto_rate', 'top_down', 'manual']);
 const VALID_INTEREST_SOURCES = new Set(['account_rate', 'custom_rate', 'manual', 'none']);
 const OCCURRENCE_PLAN_FIELDS = new Set([
@@ -2079,6 +2083,7 @@ export async function updateActualOccurrence(
       const planUpdates = { ...clonePlain(updates) };
       delete planUpdates.actualAmount;
       delete planUpdates.actualDate;
+      delete planUpdates.paymentComplete;
       delete planUpdates.status;
       const patch = normalizeOccurrencePlanPatch(planUpdates);
       if (hasOwn(planUpdates, 'plannedAmount')) {
@@ -2086,7 +2091,7 @@ export async function updateActualOccurrence(
           planUpdates.plannedAmount,
           'plannedAmount'
         );
-      }
+      } else patch.plannedAmount = absoluteAmount(occurrence.plannedAmount, 'plannedAmount');
       const lineItems = hasOwn(patch, 'lineItems')
         ? patch.lineItems
         : clonePlain(occurrence.lineItems || []);
@@ -2102,6 +2107,7 @@ export async function updateActualOccurrence(
           'actualDate'
         );
       patch.status = 'actual';
+      if (hasOwn(updates, 'paymentComplete')) patch.paymentComplete = completionValue(updates.paymentComplete);
       patch.actualSnapshotVersion = 1;
       patch.isOverride = true;
       upsertOccurrence(scenario, occurrence, patch, timestamp, { isOverride: true });
@@ -2139,6 +2145,7 @@ export async function restoreActualToPlanned(
         patch.plannedAmount = existingPlan > 0 ? existingPlan : actualAmount;
       }
       patch.actualAmount = null;
+      patch.paymentComplete = null;
       patch.actualDate = null;
       patch.actualSnapshotVersion = null;
       if (!markerContainsDate(scenario, occurrence.scheduledDate)) {
@@ -2704,7 +2711,8 @@ export async function markActual(
   {
     actualAmount,
     actualDate,
-    lineItems = null
+    lineItems = null,
+    paymentComplete = true
   } = {}
 ) {
   return runCommand(
@@ -2712,6 +2720,7 @@ export async function markActual(
     'Occurrence marked actual',
     (scenario, timestamp) => {
       let target = resolveOccurrenceOrThrow(scenario, occurrenceKey).occurrence;
+      completionValue(paymentComplete);
       if (target.status === 'skipped') {
         throw new OccurrenceCommandError(
           'invalid-status-transition',
@@ -2719,18 +2728,21 @@ export async function markActual(
         );
       }
       const resolvedLineItems = lineItems === null
-        ? clonePlain(target.lineItems || [])
+        ? clonePlain(target.status !== 'actual' && !paymentComplete ? [] : target.lineItems || [])
         : normalizeLineItems(lineItems, actualDate || target.scheduledDate);
+      if (!paymentComplete && !resolvedLineItems.length && (actualAmount == null || actualAmount === '')) {
+        throw new OccurrenceCommandError('actual-amount-required', 'Enter the amount paid for an open payment.');
+      }
 
       const resolvedActualAmount =
         resolvedLineItems.length
           ? lineItemsTotal(resolvedLineItems)
           : actualAmount === null || actualAmount === undefined || actualAmount === ''
-          ? absoluteAmount(target.plannedAmount, 'plannedAmount')
+          ? absoluteAmount(target.status === 'actual' ? target.actualAmount : target.plannedAmount, 'actualAmount')
           : absoluteAmount(actualAmount, 'actualAmount');
       const resolvedActualDate = actualDate
         ? normalizeDate(actualDate, 'actualDate')
-        : (target.plannedDate || target.scheduledDate);
+        : (target.status === 'actual' ? target.actualDate || target.scheduledDate : target.plannedDate || target.scheduledDate);
       const hasCapturedBaseline =
         Number(target.baselineSnapshotVersion) === 1 ||
         target.baselineState === 'stored';
@@ -2749,6 +2761,9 @@ export async function markActual(
           plannedAmount: absoluteAmount(target.plannedAmount, 'plannedAmount'),
           baselineAmount,
           actualAmount: resolvedActualAmount,
+          paymentComplete,
+          ...(target.status !== 'actual' && target.lineItems?.length
+            ? { plannedLineItems: clonePlain(target.lineItems) } : {}),
           lineItems: resolvedLineItems,
           actualDate: resolvedActualDate,
           status: 'actual',
@@ -2814,7 +2829,7 @@ export async function applyStatementDecisions(scenarioId, importId, decisions) {
         const priorMode=targets.get(target.occurrenceKey);
         if(priorMode&&(!lineAction||priorMode!=='line'))throw new Error('Two source rows cannot close or link the same occurrence.');
         targets.set(target.occurrenceKey,lineAction?'line':'single');
-        before={status:target.status,plannedAmount:target.plannedAmount,actualAmount:target.actualAmount??null,actualDate:target.actualDate??null,lineItems:clonePlain(target.lineItems||[]),plannedLineItems:clonePlain(target.plannedLineItems||[])};
+        before={status:target.status,plannedAmount:target.plannedAmount,actualAmount:target.actualAmount??null,actualDate:target.actualDate??null,...(target.paymentComplete == null ? {} : { paymentComplete: target.paymentComplete }),lineItems:clonePlain(target.lineItems||[]),plannedLineItems:clonePlain(target.plannedLineItems||[])};
         const plannedLineItems=clonePlain(target.status==='planned'&&target.lineItems?.length?target.lineItems:target.plannedLineItems||[]);
         // Auto-created/auto-resolved groups are checked within this serialized command.
         if(!priorMode&&decision.occurrenceKey){
@@ -2830,14 +2845,21 @@ export async function applyStatementDecisions(scenarioId, importId, decisions) {
         }else if(decision.action==='existing'){
           if(target.status!=='actual'||signedOccurrenceAmount(target,movement.primaryAccountId)!==entry.amountCents||target.actualDate!==entry.postingDate)throw new Error('Existing actual must have the same amount and posting date.');
         }else{
-          if(target.status==='actual'&&target.lineItems?.length&&Math.round(Number(target.actualAmount)*100)!==Math.abs(entry.amountCents))throw new Error('This transaction already contains line items. Use Add line item or review its existing lines before replacing the total.');
-          upsertOccurrence(scenario,target,{...snapshotOccurrenceMetadata(target),...snapshotBaselineMetadata(target),lineItems:clonePlain(target.status==='actual'?target.lineItems||[]:[]),plannedLineItems,baselineAmount:target.baselineAmount??target.plannedAmount,plannedAmount:target.plannedAmount,actualAmount:Math.abs(entry.amountCents)/100,actualDate:entry.postingDate,status:'actual',isOverride:true},timestamp,{isOverride:true});
+          const openPayment = target.status === 'actual' && target.paymentComplete === false;
+          let paidLines = clonePlain(target.status === 'actual' ? target.lineItems || [] : []);
+          if (openPayment) {
+            if (!paidLines.length && Number(target.actualAmount) > 0) paidLines.push({ id: `prior:${target.occurrenceKey}`, date: target.actualDate, description: 'Previously recorded actual', amount: Number(target.actualAmount) });
+            paidLines.push({ id: `statement:${batch.id}:${entry.index}`, date: entry.postingDate, description: entry.originalDescription || entry.description, amount: Math.abs(entry.amountCents) / 100 });
+            paidLines = normalizeLineItems(paidLines, entry.postingDate);
+          } else if(target.status==='actual'&&target.lineItems?.length&&Math.round(Number(target.actualAmount)*100)!==Math.abs(entry.amountCents))throw new Error('This transaction already contains line items. Use Add line item or review its existing lines before replacing the total.');
+          const paidAmount = openPayment ? lineItemsTotal(paidLines) : Math.abs(entry.amountCents) / 100;
+          upsertOccurrence(scenario,target,{...snapshotOccurrenceMetadata(target),...snapshotBaselineMetadata(target),lineItems:paidLines,plannedLineItems,baselineAmount:target.baselineAmount??target.plannedAmount,plannedAmount:target.plannedAmount,actualAmount:paidAmount,actualDate:entry.postingDate,status:'actual',paymentComplete:true,isOverride:true},timestamp,{isOverride:true});
           if(decision.updateFuture){
             const rule=scenario.transactions.find(t=>Number(t.id)===Number(target.sourceTransactionId));
             if(!rule||!isRecurringRule(rule))throw new Error('Updating future planned values requires a recurring payment.');
             const boundary=nextRecurrenceDate(rule.recurrence,target.scheduledDate);
             if(!boundary)throw new Error('No future recurrence is available.');
-            splitSeriesAtOccurrence(scenario,{...clonePlain(target),scheduledDate:boundary,occurrenceKey:createLinkedOccurrenceKey(rule.id,boundary,normalizeRole(rule.transactionGroupRole)),status:'planned',actualDate:null,actualAmount:null},{amount:Math.abs(entry.amountCents)/100},timestamp);
+            splitSeriesAtOccurrence(scenario,{...clonePlain(target),scheduledDate:boundary,occurrenceKey:createLinkedOccurrenceKey(rule.id,boundary,normalizeRole(rule.transactionGroupRole)),status:'planned',actualDate:null,actualAmount:null},{amount:paidAmount},timestamp);
           }
         }
         occurrenceKey=target.occurrenceKey;seen.add(entry.fingerprint);
@@ -2936,6 +2958,7 @@ export async function createManualOccurrence(scenarioId, payload = {}) {
         'scheduledDate'
       );
       const movement = validateMovement(scenario, payload);
+      if (hasOwn(payload, 'paymentComplete') && status !== 'actual') throw new OccurrenceCommandError('actual-amount-required', 'Payment completion can only be set with recorded actuals.');
       const id = allocateNextId(scenario.transactionOccurrences);
       const occurrenceKey = `occurrence:${id}`;
       const lineItems = normalizeLineItems(payload.lineItems, scheduledDate);
@@ -2946,8 +2969,8 @@ export async function createManualOccurrence(scenarioId, payload = {}) {
       let actualDate = null;
 
       if (status === 'actual') {
-        plannedAmount = 0;
-        baselineAmount = 0;
+        plannedAmount = payload.paymentComplete === false ? absoluteAmount(payload.plannedAmount ?? 0, 'plannedAmount') : 0;
+        baselineAmount = plannedAmount;
         actualAmount = absoluteAmount(
           itemizedAmount ?? payload.actualAmount ?? payload.amount ?? payload.plannedAmount,
           'actualAmount'
@@ -2977,6 +3000,7 @@ export async function createManualOccurrence(scenarioId, payload = {}) {
         baselineAmount,
         plannedAmount,
         actualAmount,
+        ...(status === 'actual' && hasOwn(payload, 'paymentComplete') ? { paymentComplete: completionValue(payload.paymentComplete) } : {}),
         status,
         origin: 'manual',
         actualSnapshotVersion: status === 'actual' ? 1 : null,
@@ -3155,7 +3179,7 @@ function promoteOccurrenceInScenario(scenario, occurrenceKey, {recurrence,firstO
   const amount = hasOwn(updates, 'amount')
     ? updates.amount
     : absoluteAmount(
-      occurrence.status === 'actual'
+      occurrence.status === 'actual' && occurrence.paymentComplete !== false
         ? occurrence.actualAmount
         : occurrence.plannedAmount,
       'amount'

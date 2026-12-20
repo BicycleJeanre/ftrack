@@ -7,6 +7,7 @@ import { expandPeriodicChangeForCalculation } from '../calculations/periodic-cha
 import { expandTransactions } from '../calculations/transaction-expander.js';
 import { parseDateOnly } from '../../shared/date-utils.js';
 import { resolveVirtualBudgets } from '../calculations/virtual-budget.js';
+import { isPartialPayment, outstandingPayment } from '../../shared/payment-utils.js';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const DAYS_PER_YEAR = 365.25;
@@ -341,6 +342,8 @@ function finalizeOccurrence(occurrence, { asOfDate, accounts }) {
       ? absoluteAmount(occurrence.actualAmount)
       : (status === 'skipped' ? 0 : absoluteAmount(occurrence.plannedAmount));
 
+  const remainingCommitmentAmount = outstandingPayment(occurrence);
+  const remainingDate = occurrence.plannedDate || occurrence.scheduledDate;
   const next = {
     ...occurrence,
     status,
@@ -348,7 +351,9 @@ function finalizeOccurrence(occurrence, { asOfDate, accounts }) {
     effectiveDate,
     forecastDate,
     isOverdue,
-    forecastAmount,
+    forecastAmount: forecastAmount + (isPartialPayment(occurrence) ? remainingCommitmentAmount : 0),
+    ...(isPartialPayment(occurrence) ? { remainingCommitmentAmount,
+      remainingForecastDate: asOfDate && remainingDate < asOfDate ? asOfDate : remainingDate } : {}),
     amount: status === 'actual' ? absoluteAmount(occurrence.actualAmount) : absoluteAmount(occurrence.plannedAmount)
   };
   next.validForProjection = projectionValidity(next, accounts);
@@ -574,6 +579,7 @@ function buildStoredOccurrence({
       : (base ? 'legacy-assumed' : 'legacy-assumed'),
     plannedAmount,
     actualAmount,
+    ...(storedOccurrence?.paymentComplete == null ? {} : { paymentComplete: storedOccurrence.paymentComplete }),
     status,
     isUnplannedActual: explicitManualActual
   }, { asOfDate, accounts });

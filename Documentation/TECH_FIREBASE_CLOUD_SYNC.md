@@ -27,12 +27,18 @@ Do not add service-account, Admin SDK, or private key material to FTrack. The
 web-app configuration identifies the Firebase project; Authentication and
 Firestore Security Rules authorize data access.
 
-Schema 48 release prerequisite: publish the updated `firestore.rules` alongside
-the application before enabling cloud writes. The rules require schema 48 for
+Schema 49 release prerequisite: publish the updated `firestore.rules` alongside
+the application before enabling cloud writes. The rules require schema 49 for
 new snapshots. Older snapshots are integrity-verified before in-memory migration;
 their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
+
+Pending on `codex/account-virtual-editors`: schema-49 partial-payment support,
+alongside the inline account-editor integration. Neither the schema-49 rules nor
+this branch have been deployed. Publish the matching rules with the application
+on promotion; otherwise new snapshots will be rejected. Production currently
+uses schema 48. Legacy actuals stay completed during the reviewed upgrade.
 
 Workshop field-note correction (`f203c2c`) was promoted from `dev` to `main` on
 2026-11-30 following explicit deployment approval. GitHub Pages run
@@ -143,7 +149,7 @@ added later without moving existing data.
 {
   format: 'ftrack-snapshot-v1',
   activeRevision: 'revision-id',
-  schemaVersion: 48,
+  schemaVersion: 49,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',
@@ -157,7 +163,7 @@ added later without moving existing data.
 ```js
 {
   format: 'ftrack-snapshot-v1',
-  schemaVersion: 48,
+  schemaVersion: 49,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',

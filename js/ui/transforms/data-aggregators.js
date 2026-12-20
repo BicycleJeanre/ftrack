@@ -257,11 +257,12 @@ export function calculateBudgetTotals(rows, opts = {}) {
 
         // Planned Outstanding: planned amounts with no actual or zero actual
         // Money In adds, Money Out subtracts
-        if (absPlanned > 0 && !isActual && !isSkipped) {
+        if (absPlanned > 0 && (!isActual || row.paymentComplete === false) && !isSkipped) {
+            const outstanding = isActual ? Math.max(0, absPlanned - absActual) : absPlanned;
             if (isMoneyIn) {
-                acc.plannedOutstanding += absPlanned;
+                acc.plannedOutstanding += outstanding;
             } else if (isMoneyOut) {
-                acc.plannedOutstanding -= absPlanned;
+                acc.plannedOutstanding -= outstanding;
             }
         }
 
@@ -352,10 +353,10 @@ export function calculateResolvedOccurrenceTotals(occurrences = []) {
             totals.remainingCommitments += direction * Number(occurrence.remainingCommitmentAmount || 0);
         } else if (
             hasCurrentDirection &&
-            status === 'planned' &&
+            (status === 'planned' || occurrence?.paymentComplete === false && status === 'actual') &&
             occurrence?.isIncludedInForecast !== false
         ) {
-            totals.remainingCommitments += direction * plannedAmount;
+            totals.remainingCommitments += direction * (status === 'actual' ? Math.max(0, plannedAmount - actualAmount) : plannedAmount);
         }
     });
 

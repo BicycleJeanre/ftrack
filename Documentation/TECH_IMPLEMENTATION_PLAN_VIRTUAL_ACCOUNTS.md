@@ -30,6 +30,30 @@ tests passed (5), including phones, conversion cancellation, draft preservation,
 calculated budgets, quick creation and checker repairs. Build smoke and workflow
 QC passed. This follow-up is not deployed until separately promoted.
 
+### Partial-payment addition on the same branch (pending promotion)
+
+The subsequent user request adds recorded actuals without completing a payment.
+This uses optional `paymentComplete` on canonical actual occurrences: false
+retains `max(plan - paid, 0)` as an open commitment; absent/true stays completed.
+Paid amounts, completion and period-baseline closure are separate concepts.
+The existing transaction editor now has Payment complete, partial/open card
+labels, and Still Open in the detail grid. Both status filters include open
+actuals; line items update paid totals without changing the planned breakdown.
+Closing releases the unpaid remainder; reopening does not undo recorded money.
+
+This addition does require schema 49 and matching Firestore rules on promotion.
+Schema-48 actuals remain completed and existing financial records are preserved.
+Projections post paid and outstanding parts once, on their respective dates.
+Calculated/nested envelopes include partial detail commitments. Statement lines
+preserve open state; Add actual + close appends the final payment to prior
+partials. MCP uses the same managers through prepare/review/apply.
+
+Validation: the full browser suite passed 179 tests; focused phone/editor and
+legacy upgrade checks passed as well. All 278 unit tests, build smoke and workflow
+QC passed, with the existing emulator test still skipped pending Java. No live
+financial data or production rules were modified. Promote this branch's account
+editor and partial-payment changes together with schema-49 rules when approved.
+
 ## 1.0 Agreed direction
 
 Introduce one new account behavior, **Virtual**, alongside **Standard**.

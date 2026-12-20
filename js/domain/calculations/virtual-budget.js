@@ -1,5 +1,6 @@
 // Pure, period-scoped Virtual budget calculation. Callers pass canonical
 // resolved occurrences, whose amounts already include their line items.
+import { outstandingPayment } from '../../shared/payment-utils.js';
 // No storage writes, inferred account membership, or Workshop dependencies.
 
 const BEHAVIORS = new Set(['standard', 'virtual']);
@@ -213,7 +214,7 @@ export function resolveVirtualBudgets({ accounts = [], allocations = [], occurre
         actualSpending += sign * occurrence.actualAmount;
         includeActualDate(occurrence.actualDate || occurrence.scheduledDate);
       }
-      else detailCommitments += sign * occurrence.plannedAmount;
+      detailCommitments += sign * outstandingPayment(occurrence);
     });
     const currentAllowance = allocation.mode === 'fixed' ? allocation.allowance : Math.max(0, detailedPlan);
     const remainingAllowance = currentAllowance - actualSpending;

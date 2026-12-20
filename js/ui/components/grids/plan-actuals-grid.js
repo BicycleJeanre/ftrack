@@ -30,6 +30,7 @@ import { getScenarioPeriods } from '../../../app/services/data-service.js';
 import * as OccurrenceManager from '../../../app/managers/occurrence-manager.js?v=20260926-delete-transaction-48';
 import * as PeriodVariantManager from '../../../app/managers/period-variant-manager.js?v=20260927-period-what-if-53';
 import * as AccountManager from '../../../app/managers/account-manager.js';
+import { isPartialPayment, outstandingPayment } from '../../../shared/payment-utils.js';
 function editBudgetAccount(scenarioId, accountId, allocationId) {
   document.dispatchEvent(new CustomEvent('forecast:editAccount', { detail: { scenarioId, accountId, allocationId } }));
 }
@@ -816,6 +817,20 @@ function buildOccurrenceEditor({
   actualInput.className = 'grid-summary-input';
   actualInput.value = hasValue(occurrence?.actualAmount) ? Math.abs(Number(occurrence.actualAmount)) : '';
   actualInput.placeholder = 'Actual amount';
+  const paymentComplete = document.createElement('input'); paymentComplete.type = 'checkbox';
+  paymentComplete.checked = existingStatus === 'actual' && occurrence.paymentComplete !== false;
+  paymentComplete.disabled = isVariant || existingStatus !== 'actual';
+  paymentComplete.setAttribute('aria-label', 'Payment complete');
+  const paymentHint = document.createElement('p'); paymentHint.className = 'text-secondary form-field--full';
+  const refreshPaymentHint = () => {
+    const recording = statusSelect.value === 'actual' || statusSelect.value === 'planned' && existingStatus !== 'actual' && hasValue(actualInput.value);
+    paymentComplete.disabled = isVariant || !recording;
+    const unpaid = recording && !paymentComplete.checked ? Math.max(0, Number(plannedInput.value || 0) - Number(actualInput.value || 0)) : 0;
+    paymentHint.textContent = recording ? paymentComplete.checked
+      ? 'Completed: no remaining payment is committed.' : `${formatCurrency(unpaid)} still open. Actuals are saved without completing this payment.`
+      : 'Enter an actual amount to record a partial payment. Tick Payment complete only when finished.';
+  };
+  actualInput.addEventListener('input', refreshPaymentHint); plannedInput.addEventListener('input', refreshPaymentHint);
 
   const recurrenceButton = document.createElement('button');
   recurrenceButton.type = 'button';
@@ -906,6 +921,8 @@ function buildOccurrenceEditor({
   addField('Current plan', plannedInput);
   addField('Status', statusSelect);
   addField('Actual amount', actualInput);
+  addField('Payment complete', paymentComplete);
+  form.append(paymentHint);
   addField('Repeat', recurrenceButton);
   addField('Description', descriptionInput, true);
   if (canEditLinkedSeries && !isVariant) addField('Apply change to', scopeSelect, true);
@@ -959,6 +976,7 @@ function buildOccurrenceEditor({
       amount
     }];
   });
+  let lineItemsEdited = false;
   const refreshLineItemTotal = () => {
     const items = collectLineItems();
     const total = items.reduce((sum, item) => sum + item.amount, 0);
@@ -977,6 +995,7 @@ function buildOccurrenceEditor({
       actualInput.readOnly
     );
     if (hasRows) target.value = total.toFixed(2);
+    refreshPaymentHint();
   };
   const addLineItem = (item = {}) => {
     const row = document.createElement('div');
@@ -1021,10 +1040,12 @@ function buildOccurrenceEditor({
     row.appendChild(remove);
     lineItemsBody.appendChild(row);
     [lineDate, lineDescription, lineAmount].forEach((input) => {
+      input.addEventListener('input', () => { lineItemsEdited = true; });
       input.addEventListener('input', refreshLineItemTotal);
       input.addEventListener('change', refreshLineItemTotal);
     });
     remove.addEventListener('click', () => {
+      lineItemsEdited = true;
       const index = lineItemRows.indexOf(line);
       if (index >= 0) lineItemRows.splice(index, 1);
       row.remove();
@@ -1040,6 +1061,7 @@ function buildOccurrenceEditor({
   };
   (Array.isArray(occurrence?.lineItems) ? occurrence.lineItems : []).forEach(addLineItem);
   addLineItemButton.addEventListener('click', () => {
+    lineItemsEdited = true;
     if (!lineItemRows.length && occurrence) {
       const amount = statusSelect.value === 'actual' ? actualInput : plannedInput;
       const existingAmount = Math.abs(Number(amount.value || 0));
@@ -1055,6 +1077,9 @@ function buildOccurrenceEditor({
     line.description.focus();
   });
   statusSelect.addEventListener('change', () => {
+    if (statusSelect.value === 'actual' && existingStatus !== 'actual') paymentComplete.checked = true;
+    if (statusSelect.value === 'planned') paymentComplete.checked = false;
+    if (statusSelect.value === 'planned' && existingStatus !== 'actual') actualInput.value = '';
     if (
       existingStatus === 'actual' &&
       statusSelect.value === 'planned' &&
@@ -1063,6 +1088,13 @@ function buildOccurrenceEditor({
       plannedInput.value = String(Math.abs(Number(actualInput.value || 0)));
     }
     refreshLineItemTotal();
+  });
+  paymentComplete.addEventListener('change', () => {
+    if (!paymentComplete.checked && existingStatus !== 'actual' && statusSelect.value === 'actual' && !lineItemsEdited && lineItemRows.length) {
+      lineItemRows.splice(0); lineItemsBody.replaceChildren(); actualInput.value = '';
+      refreshLineItemTotal();
+    }
+    refreshPaymentHint();
   });
   refreshLineItemTotal();
 
@@ -1086,8 +1118,9 @@ function buildOccurrenceEditor({
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const selectedStatus = statusSelect.value || 'planned';
-    const lineItems = collectLineItems();
+    const implicitPartial = !isVariant && existingStatus !== 'actual' && statusSelect.value === 'planned' && hasValue(actualInput.value);
+    const selectedStatus = implicitPartial ? 'actual' : statusSelect.value || 'planned';
+    const lineItems = implicitPartial ? [] : collectLineItems();
     const itemizedTotal = lineItems.reduce((sum, item) => sum + item.amount, 0);
     const plannedAmount = lineItems.length && selectedStatus !== 'actual'
       ? itemizedTotal
@@ -1103,11 +1136,12 @@ function buildOccurrenceEditor({
       : selectedRecurrence;
 
     await runAction(saveButton, async () => {
+      if (selectedStatus === 'actual' && !paymentComplete.checked && !lineItems.length && !hasValue(actualInput.value)) throw new Error('Enter the amount paid for an open payment.');
       const occurrenceUpdates = {
         primaryAccountId: await resolveSelectedAccountId(primarySelect.value),
         secondaryAccountId: await resolveSelectedAccountId(secondarySelect.value),
         transactionTypeId: Number(typeSelect.value || 2),
-        plannedDate: dateInput.value || null,
+        plannedDate: selectedStatus === 'actual' ? occurrence?.plannedDate || null : dateInput.value || null,
         plannedAmount,
         description: descriptionInput.value.trim(),
         lineItems
@@ -1122,10 +1156,12 @@ function buildOccurrenceEditor({
         description: occurrenceUpdates.description,
         lineItems
       };
+      if (selectedStatus === 'actual') ruleUpdates.lineItems = existingStatus === 'actual'
+        ? occurrence.plannedLineItems || [] : occurrence?.lineItems || [];
       if (recurrenceTouched) ruleUpdates.recurrence = selectedRecurrence;
       const promotionRuleUpdates = {
         ...ruleUpdates,
-        amount: selectedStatus === 'actual' ? actualAmount : plannedAmount
+        amount: selectedStatus === 'actual' && paymentComplete.checked ? actualAmount : plannedAmount
       };
       delete promotionRuleUpdates.recurrence;
 
@@ -1166,7 +1202,8 @@ function buildOccurrenceEditor({
             ...occurrenceUpdates,
             scheduledDate,
             status: selectedStatus,
-            plannedAmount: selectedStatus === 'actual' ? 0 : plannedAmount,
+            plannedAmount: selectedStatus === 'actual' && paymentComplete.checked ? 0 : plannedAmount,
+            ...(selectedStatus === 'actual' ? { paymentComplete: paymentComplete.checked } : {}),
             actualAmount: selectedStatus === 'actual' ? actualAmount : null,
             actualDate: selectedStatus === 'actual' ? scheduledDate : null
           });
@@ -1202,6 +1239,7 @@ function buildOccurrenceEditor({
             await OccurrenceManager.updateActualOccurrence(scenarioId, key, {
               ...occurrenceUpdates,
               actualAmount,
+              paymentComplete: paymentComplete.checked,
               actualDate: dateInput.value || occurrence.actualDate || occurrence.scheduledDate
             });
           } else {
@@ -1218,16 +1256,19 @@ function buildOccurrenceEditor({
           } else if (scope === 'series') {
             updated = await OccurrenceManager.updateEntireSeries(scenarioId, key, ruleUpdates);
           } else {
+            const plannedUpdates = { ...occurrenceUpdates };
+            if (selectedStatus === 'actual') delete plannedUpdates.lineItems;
             updated = await OccurrenceManager.updateOccurrenceOnly(
               scenarioId,
               key,
-              occurrenceUpdates
+              plannedUpdates
             );
           }
           actionKey = updated?.occurrenceKey || key;
           if (selectedStatus === 'actual') {
             await OccurrenceManager.markActual(scenarioId, actionKey, {
               actualAmount,
+              paymentComplete: paymentComplete.checked,
               actualDate: dateInput.value || occurrence.actualDate || occurrence.scheduledDate,
               lineItems
             });
@@ -1265,7 +1306,7 @@ function buildOccurrenceEditor({
   if (occurrence?.occurrenceKey) installFieldNotes(form, { scenarioId, kind: 'occurrence', id: occurrence.occurrenceKey,
     variantId: variantId || null, fields: { 'Primary account': 'primaryAccountId', 'Secondary account': 'secondaryAccountId',
       Movement: 'transactionTypeId', Date: 'scheduledDate', 'Current plan': 'plannedAmount', Status: 'status',
-      'Actual amount': 'actualAmount', Repeat: 'recurrence', Description: 'description' } }).catch(error => notifyError(error.message));
+      'Actual amount': 'actualAmount', 'Payment complete': 'paymentComplete', Repeat: 'recurrence', Description: 'description' } }).catch(error => notifyError(error.message));
   return form;
 }
 
@@ -1291,7 +1332,7 @@ function buildCompletionControl({ occurrence, scenarioId, state, variantId = '',
   const label = document.createElement('label');
   label.className =
     `plan-actuals-status plan-actuals-completion status-${status}` +
-    `${isActual ? ' is-complete' : ''}`;
+    `${isActual && !isPartialPayment(occurrence) ? ' is-complete' : ''}`;
 
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
@@ -1310,7 +1351,8 @@ function buildCompletionControl({ occurrence, scenarioId, state, variantId = '',
     : (isActual ? 'Untick to restore as planned' : 'Mark as actual / completed');
 
   const text = document.createElement('span');
-  text.textContent = status.replaceAll('-', ' ');
+  text.textContent = isPartialPayment(occurrence)
+    ? `${outstandingPayment(occurrence) > 0 ? 'Partial' : 'Open'} · ${formatCurrency(outstandingPayment(occurrence))} open` : status.replaceAll('-', ' ');
 
   label.addEventListener('click', (event) => event.stopPropagation());
   label.addEventListener('mousedown', (event) => event.stopPropagation());
@@ -1515,7 +1557,7 @@ function buildOccurrenceActions({
     onClick: (button) => runAction(button, async () => {
       await OccurrenceManager.createManualOccurrence(scenarioId, {
         scheduledDate: occurrence.effectiveDate || occurrence.scheduledDate,
-        plannedAmount: occurrence.status === 'actual'
+        plannedAmount: occurrence.status === 'actual' && !isPartialPayment(occurrence)
           ? occurrence.actualAmount
           : occurrence.plannedAmount,
         primaryAccountId: occurrence.primaryAccountId,
@@ -1810,7 +1852,7 @@ function buildPlanActualsDetailRows(rows, accounts) {
     const actual = (canonicalStatus === 'actual' || occurrence.virtualBudget) && hasValue(comparison?.actualAmount)
       ? occurrence.virtualBudget ? Number(comparison.virtualActualAmount || 0) * (currentTypeId === 1 ? 1 : -1) : signedAmount(comparison.actualAmount, currentTypeId)
       : null;
-    const forecast = occurrence.virtualBudget ? signedAmount(occurrence.forecastAmount, currentTypeId) : canonicalStatus === 'actual'
+    const forecast = occurrence.virtualBudget || isPartialPayment(occurrence) ? signedAmount(occurrence.forecastAmount, currentTypeId) : canonicalStatus === 'actual'
       ? (actual ?? 0)
       : (
         canonicalStatus === 'planned' && comparison?.isIncludedInForecast !== false
@@ -1840,7 +1882,8 @@ function buildPlanActualsDetailRows(rows, accounts) {
       id: row.id || occurrence.occurrenceKey,
       occurrenceKey: occurrence.occurrenceKey,
       date: occurrence.effectiveDate || occurrence.scheduledDate || '',
-      statusLabel: statusName(occurrence).replaceAll('-', ' '),
+      statusLabel: isPartialPayment(occurrence) ? outstandingPayment(occurrence) > 0 ? 'Partially paid' : 'Actual (open)' : statusName(occurrence).replaceAll('-', ' '),
+      outstanding: signedAmount(outstandingPayment(occurrence), currentTypeId),
       statusGroup: statusName(occurrence),
       baselineHistory: baselineHistoryState(comparison),
       movement: currentMovementLabel,
@@ -2019,8 +2062,9 @@ function createPlanActualsDetailColumns() {
     moneyColumn('Forecast Contribution', 'forecast', {
       width: 170,
       minWidth: 150,
-      headerTooltip: 'Actual amount when completed; otherwise the unresolved plan included in projections.'
+      headerTooltip: 'Actual plus remaining commitments. Completed payments release their unpaid remainder.'
     }),
+    moneyColumn('Still Open', 'outstanding', { width: 132, minWidth: 120 }),
     moneyColumn('Variance vs Baseline', 'varianceVsBaseline', {
       width: 165,
       minWidth: 145,
@@ -2693,7 +2737,7 @@ async function renderPeriodView({
   const statusOccurrences = statusFilter
     ? viewResolved.occurrences.filter((occurrence) => occurrence.virtualBudget
       ? statusFilter === 'actual' ? occurrence.virtualActualAmount !== 0 : occurrence.remainingCommitmentAmount > 0
-      : occurrence?.status === statusFilter)
+      : occurrence?.status === statusFilter || statusFilter === 'planned' && isPartialPayment(occurrence))
     : viewResolved.occurrences;
   const savedHistoryFilter = String(state?.getBudgetHistoryFilter?.() || '');
   const historyFilter = savedHistoryFilter === 'frozen' ? 'closed' : savedHistoryFilter;

@@ -27,6 +27,27 @@ their specialized views are useful.
 
 ## 3.0 Build and Adjust the Plan
 
+### Partial payments in the existing item editor
+
+Enter **Actual amount** on a planned transaction and leave **Payment complete**
+unticked, then Save. The recorded actual is retained while the unpaid portion
+stays in Open Commitments. For a 1,000 plan and 400 paid, actual is 400, still
+open is 600, and forecast is 1,000. Cards show Partial/Open and the detail grid
+has a Still Open column. An open actual appears in both planned and actual
+filters because it has recorded money and an unfinished payment.
+
+Add further paid line items in the same editor. They add to actuals without
+changing the planned amount or the original planned line-item breakdown.
+Tick Payment complete when finished, even if the final payment is less than the
+plan; doing so releases the remaining commitment. Unticking it reopens the
+payment without erasing actuals. The existing Actual checkbox's undo action and
+Planned (undo actual) still explicitly remove recorded actuals when intended.
+
+Existing actuals remain completed after upgrading. Statement Add line item
+preserves an open payment; Add actual + close plan adds the final payment to
+prior partial amounts and completes it. Projections include the paid amount and
+remaining commitment once, on their actual and planned/forecast dates.
+
 3.1 In **Recurring**, create or edit repeating income, bills, transfers, tags, recurrence, periodic adjustments, and split components. Every recurring edit requires **This and future** or **Entire series** scope.
 
 3.1.1 Split rules use the shared split editor. Scoped changes keep the

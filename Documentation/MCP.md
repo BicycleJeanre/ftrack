@@ -45,6 +45,13 @@ intentionally not enabled.
 
 ## Agent workflow
 
+For partial payments, use `occurrence.actual` with `paymentComplete:false` and
+the amount/date paid, or `occurrence.editActual` to change paid totals/line items.
+Use `occurrence.editActual` with `{paymentComplete:true}` to finish, or false to
+reopen while keeping actuals. The default remains completed for existing calls.
+Never use `occurrence.planned` to reopen a partially paid bill: that command is
+an explicit undo of recorded actuals.
+
 Working notes use `notes` for reading and `note.create`, `note.update`, and
 `note.remove` through the existing prepare/review/apply workflow. Creation
 accepts `{text,target?}`; omit `target` for a general scenario note. Targets use

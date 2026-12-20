@@ -544,6 +544,12 @@ function validateOccurrence(occurrence, index, scenario) {
         }
     }
 
+    if (occurrence?.paymentComplete != null && typeof occurrence.paymentComplete !== 'boolean') {
+        issues.push(issue(`${label}.paymentComplete`, 'Must be a boolean'));
+    }
+    if (occurrence?.paymentComplete === false && occurrence?.status !== 'actual') {
+        issues.push(issue(`${label}.paymentComplete`, 'An open payment requires recorded actuals'));
+    }
     if (occurrence?.status === 'actual') {
         if (Number(occurrence?.actualSnapshotVersion) !== 1) {
             issues.push(issue(
@@ -896,6 +902,10 @@ function validateScenario(scenario) {
                     }
                     if (!VALID_OCCURRENCE_STATUSES.includes(String(occurrence?.status || ''))) {
                         issues.push(issue(`${occurrencePath}.status`, `Must be planned, actual, or skipped`));
+                    }
+                    if (occurrence?.paymentComplete != null && typeof occurrence.paymentComplete !== 'boolean' ||
+                        occurrence?.paymentComplete === false && occurrence?.status !== 'actual') {
+                        issues.push(issue(`${occurrencePath}.paymentComplete`, 'Must be a boolean on a recorded actual'));
                     }
                     if (!isValidDate(occurrence?.effectiveDate || occurrence?.scheduledDate)) {
                         issues.push(issue(`${occurrencePath}.scheduledDate`, `Must be a valid date`));

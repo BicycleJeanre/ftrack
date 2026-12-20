@@ -67,7 +67,7 @@ export function agentCatalog() {
       'All args are positional in the documented order. Optional trailing args may be omitted.',
       'Get a scenario/read lookups before editing. Use returned IDs and occurrenceKey, not names.',
       'Amounts are positive. transactionTypeId: 1 = Money In, 2 = Money Out, relative to primaryAccountId.',
-      'occurrence.actual actual = {actualAmount,actualDate,lineItems?}; occurrence.create payload uses scheduledDate, plannedAmount/status.',
+      'occurrence.actual actual = {actualAmount,actualDate,lineItems?,paymentComplete?}; false keeps the unpaid remainder open. occurrence.editActual can close/reopen without removing actuals. occurrence.create payload uses scheduledDate, plannedAmount/status.',
       'workshop.save setup = {strategy:"business",businessModel:{cashAccountId,variables,flows,testRanges,...}}.',
       'data.repair options use the existing upgrade checker: applySafeRepairs, applyMigrationResolutions, recoveryDecisions. Must pass validation.',
       'scenario.update accepts name, description, timeframe, advancedGoalSettings only; use dedicated commands for collections.',

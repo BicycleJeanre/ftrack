@@ -1,4 +1,5 @@
 // Account-independent statement workflow. These upgrades never alter retained CSV rows or decisions.
+import { isPartialPayment, outstandingPayment } from './payment-utils.js';
 export const STATEMENT_ACTIONS={line:'Add line item',match:'Add actual + close plan',create:'Create period transaction',createPlan:'Create period transaction + add to recurring plan',future:'Actual + update future plan',ignore:'Ignore'};
 
 export function upgradeStatementMapping(rule) {
@@ -41,7 +42,7 @@ export function normalizeAmountMatching(rule={}) {
 export function statementAmountMatches(entry,occurrence,rule={}) {
   const settings=normalizeAmountMatching(rule);
   if(!settings.amountMatchingEnabled)return true;
-  const planned=Math.round(Math.abs(Number(occurrence.plannedAmount))*100),actual=Math.abs(entry.amountCents);
+  const planned=Math.round((isPartialPayment(occurrence)?outstandingPayment(occurrence):Math.abs(Number(occurrence.plannedAmount)))*100),actual=Math.abs(entry.amountCents);
   if(!Number.isFinite(planned)||!Number.isFinite(actual))return false;
   const difference=actual-planned,limit=planned*settings.amountVariancePercent/100;
   return Math.abs(difference)<=limit+1e-7&&(settings.amountVarianceDirection==='both'||settings.amountVarianceDirection==='up'&&difference>=0||settings.amountVarianceDirection==='down'&&difference<=0);

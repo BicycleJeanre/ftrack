@@ -1,4 +1,4 @@
-// Browser-safe migration helpers for upgrading legacy app data to schemaVersion 48.
+// Browser-safe migration helpers for upgrading legacy app data to schemaVersion 49.
 // Runtime callers persist the returned app data, including its recovery-oriented
 // migrationReport. This module has no Node.js dependencies.
 
@@ -811,7 +811,7 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
     );
   }
 
-  if ([46, 47].includes(Number(legacy?.schemaVersion))) {
+  if ([46, 47, 48].includes(Number(legacy?.schemaVersion))) {
     const migratedAt = typeof now === 'string' && now ? now : new Date().toISOString();
     const migrated = sanitizeAppDataForWrite({ ...legacy, schemaVersion: CURRENT_SCHEMA_VERSION });
     migrated.migrationReport = {
@@ -830,7 +830,8 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
         convertedVirtualAccounts: 0,
         existingTransactionsAndStatementsPreserved: true
       } } : {}),
-      scenarioNotesUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingFinancialDataPreserved: true }
+      ...(Number(legacy.schemaVersion) < 48 ? { scenarioNotesUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingFinancialDataPreserved: true } } : {}),
+      partialPaymentUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingActualsRemainComplete: true }
     };
     return migrated;
   }

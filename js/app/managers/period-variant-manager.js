@@ -169,6 +169,7 @@ export async function createOccurrence(scenarioId, variantId, input = {}) {
       actualDate: null,
       variantOrigin: 'manual'
     }, index, variant.id);
+    delete occurrence.paymentComplete;
     variant.occurrences.push(occurrence);
     variant.updatedAt = new Date().toISOString();
     return { variant, occurrence };
@@ -192,6 +193,7 @@ export async function duplicateOccurrence(scenarioId, variantId, occurrenceKey) 
       actualDate: null,
       variantOrigin: 'manual'
     }, index, variant.id);
+    delete occurrence.paymentComplete;
     variant.occurrences.push(occurrence);
     variant.updatedAt = new Date().toISOString();
     return { variant, occurrence };

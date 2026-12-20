@@ -8,6 +8,7 @@ import { getScenario, saveProjectionBundle } from '../../app/services/data-servi
 import { parseDateOnly, formatDateOnly } from '../../shared/date-utils.js';
 import { loadLookup } from '../../app/services/lookup-service.js';
 import { resolveScenarioOccurrences } from '../queries/resolve-scenario-occurrences.js';
+import { isPartialPayment } from '../../shared/payment-utils.js';
 import { accountBehaviorAt } from './virtual-budget.js';
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
@@ -300,6 +301,13 @@ function getProjectionConfig({ scenario, options = {} }) {
   };
 }
 
+function partialProjectionPart(occurrence, amount, date, suffix) {
+  const ratio = occurrence.forecastAmount ? amount / occurrence.forecastAmount : 0;
+  return { ...occurrence, occurrenceKey: `${occurrence.occurrenceKey}:${suffix}`, forecastDate: date, forecastAmount: amount,
+    capitalAmount: occurrence.capitalAmount == null ? null : occurrence.capitalAmount * ratio,
+    interestAmount: occurrence.interestAmount == null ? null : occurrence.interestAmount * ratio };
+}
+
 export async function generateProjectionsForScenario(scenario, options = {}, lookupDataOverride = null) {
   const projectionConfig = getProjectionConfig({ scenario, options });
   const lookupData = lookupDataOverride || (await loadLookup('lookup-data.json'));
@@ -328,6 +336,10 @@ export async function generateProjectionsForScenario(scenario, options = {}, loo
         forecastAmount: occurrence.virtualActualAmount }] : []),
       ...(occurrence.remainingCommitmentAmount ? [{ ...occurrence, occurrenceKey: `${occurrence.occurrenceKey}:remaining`,
         forecastAmount: occurrence.remainingCommitmentAmount }] : [])
+    ] : isPartialPayment(occurrence) ? [
+      partialProjectionPart(occurrence, occurrence.actualAmount, occurrence.actualDate, 'actual'),
+      ...(occurrence.remainingCommitmentAmount ? [partialProjectionPart(occurrence, occurrence.remainingCommitmentAmount,
+        occurrence.remainingForecastDate, 'remaining')] : [])
     ] : [occurrence])
     .map((occurrence) => {
       const occurrenceDate = parseDateOnly(occurrence.forecastDate);

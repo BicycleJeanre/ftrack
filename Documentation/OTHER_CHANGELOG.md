@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Partial payments in the existing item editor: record actuals while keeping a
+  payment open; complete or reopen without deleting paid amounts. Remaining
+  commitments flow through totals, projections and Virtual envelopes. Paid line
+  items stay separate from planned lines. Schema 49 preserves legacy completion
+  semantics and requires the matching Firebase rules when promoted.
+
 - Scenario working notes: general comments and stable item/field attachments,
   a filterable notes grid, editor pencil buttons and detail-grid cell menus.
   Notes persist through JSON/cloud/copies and are available to the local MCP

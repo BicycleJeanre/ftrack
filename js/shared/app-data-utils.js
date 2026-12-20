@@ -1,5 +1,5 @@
 // app-data-utils.js
-// Shared helpers for persisting schemaVersion 48 app data.
+// Shared helpers for persisting schemaVersion 49 app data.
 
 import { DEFAULT_WORKFLOW_ID, getWorkflowById } from './workflow-registry.js';
 import { formatDateOnly, parseDateOnly } from './date-utils.js';
@@ -7,7 +7,7 @@ import { upgradeStatementMapping, upgradeStatementImport } from './statement-wor
 import { normalizeBusinessModel } from '../domain/calculations/business-model.js?v=workshop-pause-range-1';
 import { WORKSHOP_STRATEGIES } from './workshop-strategies.js';
 
-export const CURRENT_SCHEMA_VERSION = 48;
+export const CURRENT_SCHEMA_VERSION = 49;
 export const DEFAULT_PERIOD_TYPE_ID = 3; // Month
 const VALID_OCCURRENCE_STATUSES = new Set(['planned', 'actual', 'skipped']);
 const VALID_OCCURRENCE_ORIGINS = new Set(['generated', 'manual', 'migrated']);
@@ -480,6 +480,7 @@ export function normalizeTransactionOccurrence(rawOccurrence) {
         ? itemizedAmount
         : optionalAmount(occurrence.actualAmount),
     status: normalizedStatus,
+    ...(occurrence.paymentComplete == null ? {} : { paymentComplete: occurrence.paymentComplete }),
     origin: VALID_OCCURRENCE_ORIGINS.has(rawOrigin) ? rawOrigin : 'manual',
     actualSnapshotVersion:
       Number(occurrence.actualSnapshotVersion) === 1 ? 1 : null,

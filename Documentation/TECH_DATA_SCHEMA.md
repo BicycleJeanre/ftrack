@@ -44,6 +44,9 @@ type UiState = {
 - Scenario working notes use `schemaVersion = 48`. Schema 47 upgrades initialize
   `notes: []` without rewriting financial records. Older clients reject schema 48
   instead of silently dropping the notes on their next save.
+- Open/partial actual payments use `schemaVersion = 49`. Older actuals without
+  completion metadata stay completed; migration never infers an unpaid remainder
+  merely because the actual differs from the plan.
 - Migration reports are stored at the app-data root so automatic and
   imported migrations remain inspectable and recoverable.
 
@@ -742,6 +745,7 @@ type TransactionOccurrence = {
   baselineSnapshotVersion: 1 | null,
   plannedAmount: number | null,
   actualAmount: number | null,
+  paymentComplete?: boolean,             // actual only; absent/true = completed, false = keep remainder open
   status: "planned" | "actual" | "skipped",
   origin: "generated" | "manual" | "migrated",
   actualSnapshotVersion: 1 | null,
