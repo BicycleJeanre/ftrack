@@ -34,11 +34,13 @@ their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
 
-Pending on `codex/account-virtual-editors`: schema-49 partial-payment support,
-alongside the inline account-editor integration. Neither the schema-49 rules nor
-this branch have been deployed. Publish the matching rules with the application
-on promotion; otherwise new snapshots will be rejected. Production currently
-uses schema 48. Legacy actuals stay completed during the reviewed upgrade.
+Schema-49 partial-payment support and the inline account-editor integration
+were promoted from `codex/account-virtual-editors` to main at `5a3d56a` after
+explicit user approval. Matching Firestore rules compiled and were published to
+`ftrack-f7c0b` first. GitHub Pages run `50599900005` succeeded and checked live
+application files matched source hashes. Production now uses schema 49. Legacy
+actuals stay completed during the reviewed upgrade. No financial records or
+authentication users were edited by the deployment.
 
 Workshop field-note correction (`f203c2c`) was promoted from `dev` to `main` on
 2026-11-30 following explicit deployment approval. GitHub Pages run

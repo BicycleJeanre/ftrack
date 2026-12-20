@@ -8,7 +8,7 @@
 - Implementation baseline: 0d4c87b
 - Scope: Completed Standard/Virtual behavior integration, published to production after explicit authorization.
 
-### Account-editor integration follow-up (pending promotion)
+### Account-editor integration follow-up (published)
 
 The user requested that related controls live in existing account forms rather
 than a separate management destination. This follow-up is implemented on
@@ -28,9 +28,10 @@ check exceeding its threshold by 399 ms. That check passed unchanged in its
 focused rerun together with the account tests (6 passed). Final inline-budget
 tests passed (5), including phones, conversion cancellation, draft preservation,
 calculated budgets, quick creation and checker repairs. Build smoke and workflow
-QC passed. This follow-up is not deployed until separately promoted.
+QC passed. This follow-up was subsequently published with the partial-payment
+addition described below.
 
-### Partial-payment addition on the same branch (pending promotion)
+### Partial-payment addition on the same branch (published)
 
 The subsequent user request adds recorded actuals without completing a payment.
 This uses optional `paymentComplete` on canonical actual occurrences: false
@@ -50,9 +51,21 @@ partials. MCP uses the same managers through prepare/review/apply.
 
 Validation: the full browser suite passed 179 tests; focused phone/editor and
 legacy upgrade checks passed as well. All 278 unit tests, build smoke and workflow
-QC passed, with the existing emulator test still skipped pending Java. No live
-financial data or production rules were modified. Promote this branch's account
-editor and partial-payment changes together with schema-49 rules when approved.
+QC passed, with the existing emulator test still skipped pending Java. Testing
+did not modify live financial data or production rules.
+
+After explicit user approval, production main was fast-forwarded from `92114a1`
+to `5a3d56a`, including account-editor commit `9dc995f`. The matching schema-49
+Firestore rules compiled and were published to `ftrack-f7c0b` before the app.
+GitHub Pages run `50599900005` succeeded. SHA-256 comparisons matched all seven
+checked live files: schema helper, payment helper, occurrence manager, Accounts
+grid, shared Virtual account editor, Plan & Actuals grid and projection engine.
+No financial records or authentication users were edited by this release.
+
+The existing primary checkout and source branch are retained for user testing
+and follow-up fixes. No linked worktree, branch deletion or archive was needed;
+the user's unrelated spreadsheet remains untouched. Hard-refresh existing app
+tabs before testing or syncing the schema-49 release.
 
 ## 1.0 Agreed direction
 
