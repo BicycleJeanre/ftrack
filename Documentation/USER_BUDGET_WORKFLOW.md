@@ -163,15 +163,16 @@ values are not silently converted to zero.
 
 ### Virtual budgets: nested allowances and spending
 
-Open **Virtual budgets** in Accounts or the Period view of Plan & Actuals.
+Edit the account itself in Accounts: click its card, or expand its row in
+Accounts (Detail). **Account behavior & budget** is part of that existing editor.
 This is separate from accounting type and account groups: all accounts remain
 in the same account list.
 
-1. Select an existing account, choose **Virtual from**, and use **Preview
-   conversion**. Confirm only after reviewing the cutover warning. Earlier
+1. Set **Account behavior** to **Virtual**, choose **Virtual from**, and use
+   **Save account behavior**. Confirm only after reviewing the cutover warning. Earlier
    transactions and actuals are not rewritten. From the chosen date the account
    is an allowance, not extra cash or an asset in financial totals.
-2. Choose **New allocation**, the Virtual account, its funding parent, and the
+2. In **Budget period**, choose **New allocation**, its funding parent, and the
    inclusive budget dates. These dates do not need to match statement dates.
    Non-calendar windows also appear as **Budget [dates]** in the Period selector,
    so you can review the entire allocation window together.
@@ -190,6 +191,12 @@ shows 1,350 remaining. Editing shop line items updates all linked ancestors.
 New purchases entered with that Virtual primary account join its configured
 period automatically. Existing unchecked transactions are not silently enrolled.
 Child summaries and their lines are never added together as extra expenses.
+
+New accounts can also be marked Virtual in the existing quick-add account form.
+Set their budget periods after saving the account. A transaction's **Edit budget
+account** shortcut opens this same account editor; there is no separate Virtual
+budgets toolbar/settings destination. Data Check retains its reviewed draft
+repair flow using the shared budget fields, with no cache writes until Apply.
 
 The funding card's actual is read-only and may show **partial**. Edit the shop
 transactions, not a competing actual on the allocation. Use **Close period** to

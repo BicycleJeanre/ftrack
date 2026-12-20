@@ -31,6 +31,15 @@
 .virtual-accounts-modal section { margin-block: 16px; }
 .virtual-accounts-modal input, .virtual-accounts-modal select { width: 100%; min-width: 0; }
 .virtual-accounts-modal .tabulator-row:nth-child(even) { background: rgba(127,127,127,.08); }
+.account-virtual-settings { grid-column: 1 / -1; min-width: 0; padding-top: .75rem; border-top: 1px solid var(--border-primary); }
+.account-virtual-settings .virtual-budget-fields { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.account-virtual-settings input, .account-virtual-settings select { max-width: 100%; min-width: 0; width: 100%; box-sizing: border-box; }
+.account-virtual-settings .modal-footer { flex-wrap: wrap; }
+.account-virtual-settings .tabulator-header .tabulator-headers { white-space: nowrap !important; }
+.account-virtual-settings .tabulator { max-width: 100%; }
+.account-virtual-settings section { margin-block: .75rem; }
+.account-virtual-settings [hidden] { display: none !important; }
+.account-behavior { color: var(--accent-primary); }
 .status-partial { color: var(--accent-color, #00c9e8); }
 .data-upgrade-amount-review fieldset { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-block: 12px; }
 .data-upgrade-amount-review legend { max-width: 100%; overflow-wrap: anywhere; }

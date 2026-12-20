@@ -47,6 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Standard/Virtual behavior and fixed/calculated period budgets now live inside
+  the existing account editors. Quick-add includes behavior; transaction budget
+  shortcuts open the account instead of a separate manager. Checker draft repairs
+  continue to use the shared fields and require explicit validated Apply.
+
 - Elevated review reminders from Plan & Actuals into a shared dashboard strip
   so they remain visible and manageable in every workflow.
 

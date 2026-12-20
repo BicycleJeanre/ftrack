@@ -1,7 +1,8 @@
 import { loadLookup } from '../../../app/services/lookup-service.js';
 import { createModal } from './modal-factory.js';
+import { formatDateOnly } from '../../../shared/date-utils.js';
 
-export async function openQuickAccountModal({ defaultTypeId = 1, requireGoal = false } = {}) {
+export async function openQuickAccountModal({ defaultTypeId = 1, requireGoal = false, defaultOpenDate = formatDateOnly(new Date()) } = {}) {
   const lookupData = await loadLookup('lookup-data.json');
   const accountTypes = Array.isArray(lookupData?.accountTypes) ? lookupData.accountTypes : [];
   const currencies = Array.isArray(lookupData?.currencies) ? lookupData.currencies : [];
@@ -68,6 +69,20 @@ export async function openQuickAccountModal({ defaultTypeId = 1, requireGoal = f
     const currencySelect = modal.querySelector('#quickAccountCurrency');
     const balanceInput = modal.querySelector('#quickAccountBalance');
     const error = modal.querySelector('.modal-quick-account-error');
+    const behaviorField = document.createElement('div'); behaviorField.className = 'modal-periodic-form-group';
+    const behaviorLabel = document.createElement('label'); behaviorLabel.htmlFor = 'quickAccountBehavior'; behaviorLabel.textContent = 'Account behavior';
+    const behavior = document.createElement('select'); behavior.id = 'quickAccountBehavior'; behavior.className = 'modal-periodic-select';
+    behavior.append(new Option('Standard', 'standard'), new Option('Virtual', 'virtual'));
+    behaviorField.append(behaviorLabel, behavior);
+    const effectiveField = document.createElement('div'); effectiveField.className = 'modal-periodic-form-group'; effectiveField.hidden = true;
+    const effectiveLabel = document.createElement('label'); effectiveLabel.htmlFor = 'quickAccountVirtualFrom'; effectiveLabel.textContent = 'Virtual from';
+    const effective = document.createElement('input'); effective.id = 'quickAccountVirtualFrom'; effective.type = 'date'; effective.value = defaultOpenDate; effective.className = 'modal-periodic-input';
+    effectiveField.append(effectiveLabel, effective);
+    const budgetHint = document.createElement('p'); budgetHint.className = 'text-secondary';
+    budgetHint.textContent = 'After creating the account, edit it in Accounts to set its budget periods and fixed or calculated allowance.';
+    effectiveField.append(budgetHint);
+    error.before(behaviorField, effectiveField);
+    behavior.addEventListener('change', () => { effectiveField.hidden = behavior.value !== 'virtual'; effective.required = behavior.value === 'virtual'; });
 
     modal.querySelector('[data-action="cancel"]')?.addEventListener('click', () => close());
     form.addEventListener('submit', (event) => {
@@ -89,6 +104,8 @@ export async function openQuickAccountModal({ defaultTypeId = 1, requireGoal = f
         currency,
         startingBalance: Number.isFinite(startingBalance) ? startingBalance : 0,
         periodicChange: null,
+        behavior: behavior.value,
+        ...(behavior.value === 'virtual' ? { behaviorEffectiveDate: effective.value, openDate: defaultOpenDate } : {}),
         ...(requireGoal ? {
           goalAmount: Number(modal.querySelector('#quickAccountGoalAmount').value),
           goalDate: modal.querySelector('#quickAccountGoalDate').value

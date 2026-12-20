@@ -30,7 +30,9 @@ import { getScenarioPeriods } from '../../../app/services/data-service.js';
 import * as OccurrenceManager from '../../../app/managers/occurrence-manager.js?v=20260926-delete-transaction-48';
 import * as PeriodVariantManager from '../../../app/managers/period-variant-manager.js?v=20260927-period-what-if-53';
 import * as AccountManager from '../../../app/managers/account-manager.js';
-import { openVirtualAccountsModal } from '../modals/virtual-accounts-modal.js';
+function editBudgetAccount(scenarioId, accountId, allocationId) {
+  document.dispatchEvent(new CustomEvent('forecast:editAccount', { detail: { scenarioId, accountId, allocationId } }));
+}
 
 const viewByContextScenario = new Map();
 const ADD_ACCOUNT_OPTION = '__add_account__';
@@ -658,7 +660,7 @@ function buildOccurrenceEditor({
   form.className = 'plan-actuals-editor grid-summary-form';
   if (occurrence?.virtualBudget) {
     const note = document.createElement('p');
-    note.textContent = 'This allocation is calculated from linked details. Edit purchases and line items normally; use Virtual budgets to change its allowance, links or closure.';
+    note.textContent = 'This allocation is calculated from linked details. Edit purchases and line items normally; edit its account to change the budget allowance, links or closure.';
     form.append(note);
     if (variantId) {
       note.textContent = 'This what-if allowance is independent of the live budget. Actuals still derive from snapshot details.';
@@ -671,10 +673,7 @@ function buildOccurrenceEditor({
       } catch (error) { notifyError(error.message); } });
       form.append(save); return form;
     }
-    const manage = document.createElement('button'); manage.type = 'button'; manage.className = 'icon-btn'; manage.textContent = 'Manage Virtual budget';
-    manage.addEventListener('click', () => openVirtualAccountsModal({ scenarioId, startDate: occurrence.virtualBudget.startDate,
-      endDate: occurrence.virtualBudget.endDate, onSaved }).catch(error => notifyError(error.message)));
-    form.append(manage); return form;
+    return form;
   }
 
   const isNew = !occurrence;
@@ -1363,9 +1362,8 @@ function buildOccurrenceActions({
     `grid-summary-actions plan-actuals-actions${className ? ` ${className}` : ''}`;
   if (occurrence.virtualBudget) {
     if (variantId) return actions;
-    actions.appendChild(actionButton({ title: 'Manage Virtual budget', text: 'Budget', onClick: () =>
-      openVirtualAccountsModal({ scenarioId, startDate: occurrence.virtualBudget.startDate,
-        endDate: occurrence.virtualBudget.endDate, onSaved: onChanged }).catch(error => notifyError(error.message)) }));
+    actions.appendChild(actionButton({ title: 'Edit budget account', text: 'Account', onClick: () =>
+      editBudgetAccount(scenarioId, occurrence.virtualBudget.virtualAccountId, occurrence.virtualBudget.allocationId) }));
     return actions;
   }
   const isRecurringOccurrence = Boolean(
@@ -2474,11 +2472,6 @@ async function renderPeriodView({
   header?.classList.add('card-header--filters-inline');
   if (controls) {
     controls.innerHTML = '';
-    const virtualButton = document.createElement('button'); virtualButton.type = 'button';
-    virtualButton.className = 'icon-btn'; virtualButton.textContent = 'Virtual budgets';
-    virtualButton.addEventListener('click', () => openVirtualAccountsModal({ scenarioId: scenario.id, startDate, endDate,
-      onSaved: applyVariantScenario }).catch(error => notifyError(error.message)));
-    controls.appendChild(virtualButton);
     const groupOptions = [
       { value: '', label: 'None' },
       { value: 'status', label: 'Status' },

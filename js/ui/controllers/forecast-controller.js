@@ -54,6 +54,8 @@ import {
 import { loadGeneratePlanSection as loadGeneratePlanSectionCore } from '../components/forecast/forecast-generate-plan.js?v=workshop-pause-range-1';
 import {
   buildAccountsGridColumns as buildAccountsGridColumnsCore,
+  openAccountEditor,
+  disposeVirtualEditors,
   loadAccountsGrid as loadAccountsGridCore
 } from '../components/grids/accounts-grid.js';
 import {
@@ -1217,6 +1219,21 @@ async function loadAccountsGrid(container) {
     logger
   });
 }
+
+document.addEventListener('forecast:editAccount', async event => {
+  const { scenarioId, accountId, allocationId } = event.detail || {};
+  if (Number(scenarioId) !== Number(currentScenario?.id)) return;
+  try {
+    await runPlanningNavigation(async isCurrent => {
+      currentWorkflowId = 'accounts-detail';
+      await patchUiState({ lastWorkflowId: currentWorkflowId });
+      if (!isCurrent()) return;
+      renderWorkflowNav(getEl('workflowNav'));
+      await loadScenarioData();
+      if (isCurrent()) await openAccountEditor(accountId, allocationId);
+    }, { lane: 'workflow', reason: 'edit allocation account' });
+  } catch (error) { notifyError(error.message); }
+});
 
 // Load master transactions grid (unified planned and actual)
 async function loadMasterTransactionsGrid(
@@ -2961,6 +2978,7 @@ async function loadScenarioData() {
   if (showAccounts) {
     await loadAccountsGrid(containers.accountsTable);
   } else {
+    disposeVirtualEditors(containers.accountsTable);
     containers.accountsTable.innerHTML = '';
   }
 

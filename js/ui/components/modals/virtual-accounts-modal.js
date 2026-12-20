@@ -8,26 +8,37 @@ import { getScenario } from '../../../app/services/data-service.js';
 import { confirmDialog, notifyError } from '../../../shared/notifications.js';
 import { formatCurrency } from '../../../shared/format-utils.js';
 
-// One management/repair surface reused from accounts, Plan & Actuals and the
-// upgrade checker. A checker draft never writes browser storage directly.
-export async function openVirtualAccountsModal({ scenarioId, draft = null, startDate, endDate, onSaved = () => {} } = {}) {
+// The fields are embedded in the existing account editors. The modal wrapper is
+// retained only for checker drafts; draft repairs never write browser storage.
+export async function openVirtualAccountsModal({ scenarioId, draft = null, startDate, endDate, onSaved = () => {}, container = null, accountId = null, allocationId = '' } = {}) {
   let scenario = structuredClone(draft || await getScenario(scenarioId));
   if (!scenario) throw new Error('Choose a scenario first.');
   let table;
   let pickers;
   let selectedId = '';
   let generation = 0;
-  const { modal, close } = createModal({ contentClass: 'virtual-accounts-modal',
-    onClose: () => { generation += 1; table?.destroy(); pickers?.destroy(); } });
-  modal.style.width = 'min(1200px, 96vw)'; modal.style.maxWidth = '96vw';
+  const inline = Boolean(container);
+  if (inline) selectedId = scenario.virtualBudgetAllocations?.find(row => Number(row.virtualAccountId) === Number(accountId) && (!allocationId || row.id === allocationId))?.id || '';
+  const dispose = () => { generation += 1; table?.destroy(); pickers?.destroy(); };
+  const { modal, close } = inline ? { modal: container, close: dispose } : createModal({ contentClass: 'virtual-accounts-modal', onClose: dispose });
+  if (inline) { modal.classList.add('account-virtual-settings', 'form-field--full'); modal.__disposeVirtual = dispose; }
+  else { modal.style.width = 'min(1200px, 96vw)'; modal.style.maxWidth = '96vw'; }
   const el = (tag, text = '', parent = modal) => {
     const node = document.createElement(tag); node.textContent = text; parent.append(node); return node;
   };
   const button = (parent, label, action) => {
     const node = el('button', label, parent); node.type = 'button'; node.className = 'icon-btn';
-    node.addEventListener('click', async () => { node.disabled = true;
+    node.addEventListener('click', async () => { if (inline) modal.dataset.virtualBusy = 'true'; node.disabled = true;
       try { await action(); } catch (error) { notifyError(error.message); }
-      finally { node.disabled = false; } }); return node;
+      finally {
+        node.disabled = false;
+        if (inline) {
+          if (modal.isConnected && document.activeElement === document.body) {
+            (node.isConnected ? node : modal.querySelector('input:not([disabled]), select:not([disabled]), button:not([disabled])'))?.focus();
+          }
+          delete modal.dataset.virtualBusy;
+        }
+      } }); return node;
   };
   const field = (parent, label, control) => {
     const wrap = el('label', '', parent); wrap.className = 'accounts-detail-field';
@@ -40,22 +51,34 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
     if (value != null) node.value = value; return node;
   };
   async function refreshed() {
+    const keepFocus = inline && modal.contains(document.activeElement);
     if (!draft) scenario = structuredClone(await getScenario(scenario.id));
-    await onSaved(structuredClone(scenario)); render();
+    await onSaved(structuredClone(scenario));
+    if (modal.isConnected) {
+      render();
+      if (keepFocus) modal.querySelector('input:not([disabled]), select:not([disabled]), button:not([disabled])')?.focus();
+    }
   }
   function render() {
+    const restoreFocus = inline && modal.contains(document.activeElement);
     table?.destroy(); pickers?.destroy(); modal.replaceChildren();
-    const header = el('div'); header.className = 'modal-header'; el('h2', 'Virtual accounts & budgets', header);
-    button(header, 'Close', close);
+    const header = el('div'); header.className = inline ? 'accounts-detail-heading' : 'modal-header'; el(inline ? 'h4' : 'h2', inline ? 'Account behavior & budget' : 'Virtual accounts & budgets', header);
+    if (!inline) button(header, 'Close', close);
     const body = el('div'); body.className = 'modal-body';
-    el('p', 'Build fixed or calculated budgets within accounts. Actual spending rolls up from linked details; it never locks a period. Rollover is off.', body);
+    if (!inline) el('p', 'Build fixed or calculated budgets within accounts. Actual spending rolls up from linked details; it never locks a period. Rollover is off.', body);
     pickers = createScenarioAccountSelectors({ getScenario: () => scenario,
       onCreated: (_account, updated) => { scenario = updated; }, onError: error => notifyError(error.message) });
-    const convert = el('section', '', body); el('h3', 'Account behavior', convert);
+    const convert = el('section', '', body); if (!inline) el('h3', 'Account behavior', convert);
     const conversionRow = el('div', '', convert); conversionRow.className = 'virtual-budget-fields';
-    const account = field(conversionRow, 'Account to convert', pickers.create({ label: 'Account to convert', allowCreate: !draft }));
-    const effective = field(conversionRow, 'Virtual from', input('date', startDate || scenario.timeframe?.startDate || ''));
-    button(conversionRow, 'Preview conversion', async () => {
+    const currentAccount = inline ? scenario.accounts.find(row => Number(row.id) === Number(accountId)) : null;
+    if (inline && !currentAccount) throw new Error('Account not found.');
+    const account = inline ? { value: String(accountId) } : field(conversionRow, 'Account to convert', pickers.create({ label: 'Account to convert', allowCreate: !draft }));
+    const behavior = inline ? field(conversionRow, 'Account behavior', select([['standard', 'Standard'], ['virtual', 'Virtual']], currentAccount.behavior || 'standard')) : null;
+    if (currentAccount?.behavior === 'virtual') behavior.disabled = true;
+    const effective = field(conversionRow, 'Virtual from', input('date', currentAccount?.behaviorEffectiveDate || startDate || scenario.timeframe?.startDate || ''));
+    if (inline) { effective.parentElement.hidden = currentAccount.behavior !== 'virtual'; effective.readOnly = currentAccount.behavior === 'virtual'; }
+    const conversion = button(conversionRow, inline ? 'Save account behavior' : 'Preview conversion', async () => {
+      if (inline && behavior.value !== 'virtual') return;
       const chosen = scenario.accounts.find((row) => Number(row.id) === Number(account.value));
       if (!chosen) throw new Error('Choose an account.');
       if (chosen.behavior === 'virtual') throw new Error('This account is already Virtual.');
@@ -67,7 +90,13 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
       await refreshed();
     });
     const behaviorNote = el('p', 'Choose an account to inspect its current behavior.', convert);
-    account.addEventListener('change', () => {
+    if (inline) {
+      conversion.hidden = true;
+      behavior.addEventListener('change', () => { conversion.hidden = behavior.value !== 'virtual'; effective.parentElement.hidden = behavior.value !== 'virtual'; });
+      behaviorNote.textContent = currentAccount.behavior === 'virtual'
+        ? 'Virtual allocations summarize linked spending, not extra cash. Earlier Standard history is retained.'
+        : 'Standard accounts use ordinary transaction balances. Choose Virtual to use this account as a budget envelope.';
+    } else account.addEventListener('change', () => {
       const row = scenario.accounts.find((entry) => Number(entry.id) === Number(account.value));
       behaviorNote.textContent = row ? `${row.name}: ${row.behavior === 'virtual' ? `Virtual from ${row.behaviorEffectiveDate || row.openDate}` : 'Standard'}` : 'Choose an account to inspect its current behavior.';
     });
@@ -105,13 +134,17 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
       });
     }
 
-    const entries = Array.isArray(scenario.virtualBudgetAllocations) ? scenario.virtualBudgetAllocations : [];
+    if (inline && currentAccount.behavior !== 'virtual') return;
+
+    const allEntries = Array.isArray(scenario.virtualBudgetAllocations) ? scenario.virtualBudgetAllocations : [];
+    const entries = inline ? allEntries.filter(row => Number(row.virtualAccountId) === Number(accountId)) : allEntries;
+    if (inline) el('h4', 'Budget period', body);
     const selected = entries.find((entry) => String(entry.id) === selectedId);
     const chooser = field(body, 'Period allocation', select([['', 'New allocation'], ...entries.map((entry) => [entry.id,
       `${scenario.accounts.find((row) => Number(row.id) === Number(entry.virtualAccountId))?.name || entry.virtualAccountId} · ${entry.startDate} – ${entry.endDate}${entry.closed ? ' · Closed' : ''}`])], selectedId));
     chooser.addEventListener('change', () => { selectedId = chooser.value; render(); });
     const config = el('section', '', body); const fields = el('div', '', config); fields.className = 'virtual-budget-fields';
-    const virtual = field(fields, 'Virtual account', pickers.create({ label: 'Virtual account', selectedId: selected?.virtualAccountId, allowCreate: !draft }));
+    const virtual = inline ? { value: String(accountId) } : field(fields, 'Virtual account', pickers.create({ label: 'Virtual account', selectedId: selected?.virtualAccountId, allowCreate: !draft }));
     const funding = field(fields, 'Funding parent', pickers.create({ label: 'Funding parent', selectedId: selected?.fundingAccountId, allowCreate: !draft }));
     const from = field(fields, 'Budget from', input('date', selected?.startDate || startDate || scenario.timeframe?.startDate || ''));
     const to = field(fields, 'Budget through', input('date', selected?.endDate || endDate || scenario.timeframe?.endDate || ''));
@@ -128,25 +161,27 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
       try {
         occurrences = resolveBaseScenarioOccurrences({ scenario, startDate: from.value, endDate: to.value }).occurrences;
       } catch (error) { summary.textContent = error.message; return; }
+      const previousFunding = fundingSelect.value;
       fundingSelect.replaceChildren();
       [['', 'Choose funding transaction'], ...occurrences.filter((row) =>
         Number(row.primaryAccountId) === Number(funding.value) && Number(row.secondaryAccountId) === Number(virtual.value) && row.transactionTypeId === 2)
         .map((row) => [row.occurrenceKey, `${row.scheduledDate} · ${row.description || 'Allocation'} · ${formatCurrency(row.plannedAmount)}`])]
         .forEach(([value, label]) => { const option = document.createElement('option'); option.value = value; option.textContent = label; fundingSelect.append(option); });
-      fundingSelect.value = selected?.fundingOccurrenceKey || '';
+      fundingSelect.value = [...fundingSelect.options].some(option => option.value === previousFunding) && previousFunding
+        ? previousFunding : selected?.fundingOccurrenceKey || '';
       const rows = occurrences.filter((row) => Number(row.primaryAccountId) === Number(virtual.value) &&
         scenario.accounts.find((account) => Number(account.id) === Number(row.secondaryAccountId))?.behavior !== 'virtual');
       table?.destroy();
       try {
-      const nextTable = await createGrid(detailHost, { data: rows, index: 'occurrenceKey', layout: 'fitColumns', height: '260px', columns: [
+      const nextTable = await createGrid(detailHost, { data: rows, index: 'occurrenceKey', layout: 'fitDataStretch', responsiveLayout: false, height: '260px', columns: [
         { title: 'Include', width: 75, headerSort: false, formatter: (cell) => {
           const check = input('checkbox'); check.checked = checks.has(cell.getRow().getData().occurrenceKey);
           check.setAttribute('aria-label', `Include ${cell.getRow().getData().description || cell.getRow().getData().occurrenceKey}`);
           check.addEventListener('change', () => { const key = cell.getRow().getData().occurrenceKey; check.checked ? checks.add(key) : checks.delete(key); }); return check;
-        } }, { title: 'Date', field: 'scheduledDate' }, { title: 'Description', field: 'description', headerFilter: 'input' },
-        { title: 'Plan', field: 'plannedAmount', sorter: 'number', formatter: cell => formatCurrency(cell.getValue() || 0) },
-        { title: 'Actual', field: 'actualAmount', sorter: 'number', formatter: cell => cell.getValue() == null ? '—' : formatCurrency(cell.getValue()) },
-        { title: 'Status', field: 'status' }
+        } }, { title: 'Date', field: 'scheduledDate', minWidth: 110 }, { title: 'Description', field: 'description', minWidth: 200, headerFilter: 'input' },
+        { title: 'Plan', field: 'plannedAmount', minWidth: 120, sorter: 'number', formatter: cell => formatCurrency(cell.getValue() || 0) },
+        { title: 'Actual', field: 'actualAmount', minWidth: 120, sorter: 'number', formatter: cell => cell.getValue() == null ? '—' : formatCurrency(cell.getValue()) },
+        { title: 'Status', field: 'status', minWidth: 100 }
       ] });
       if (current !== generation || !detailHost.isConnected) { nextTable.destroy(); return; }
       table = nextTable;
@@ -159,7 +194,7 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
         } catch (_) { /* Broken links are editable here, not hidden. */ }
       }
     }
-    [virtual, funding, from, to].forEach((control) => control.addEventListener('change', refreshSources));
+    [...(inline ? [] : [virtual]), funding, from, to].forEach((control) => control.addEventListener('change', refreshSources));
     const actions = el('div', '', config); actions.className = 'modal-footer';
     if (!draft) button(actions, 'Create funding transaction', async () => {
       if (fundingSelect.options.length > 1) throw new Error('Choose an existing funding transaction instead of creating a duplicate.');
@@ -177,12 +212,13 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
     button(actions, 'Remove stale links', () => { const valid = new Set(occurrences.map((row) => row.occurrenceKey));
       for (const value of checks) if (!valid.has(value)) checks.delete(value); refreshSources(); });
     button(actions, 'Save allocation', async () => {
+      if (!draft && selected?.closed) throw new Error('Reopen this budget period before changing it.');
       const next = { ...selected, id: selected?.id || `virtual-${crypto.randomUUID()}`, virtualAccountId: Number(virtual.value),
         fundingAccountId: Number(funding.value), fundingOccurrenceKey: fundingSelect.value,
         startDate: from.value, endDate: to.value, mode: mode.value, allowance: Number(allowance.value),
         baselineAmount: selected?.baselineAmount ?? null, closed: selected?.closed ?? false, detailOccurrenceKeys: [...checks] };
       if (draft) {
-        scenario.virtualBudgetAllocations = [...entries.filter((entry) => entry.id !== next.id), next];
+        scenario.virtualBudgetAllocations = [...allEntries.filter((entry) => entry.id !== next.id), next];
         // Repairs in a checker draft may be staged one at a time. The outer
         // checker still blocks apply/export until every scenario validates.
       } else if (selected) {
@@ -203,7 +239,18 @@ export async function openVirtualAccountsModal({ scenarioId, draft = null, start
       button(actions, 'Remove allocation', async () => { if (!await confirmDialog('Remove this allocation link? Transactions are retained. Captured history cannot be deleted.')) return;
         await Budget.remove(scenario.id, selected.id); selectedId = ''; await refreshed(); });
     }
+    if (selected?.closed && !draft) {
+      for (const control of fields.querySelectorAll('input, select')) control.disabled = true;
+      fundingSelect.disabled = true;
+      for (const action of actions.querySelectorAll('button')) if (action.textContent !== 'Reopen') action.disabled = true;
+    }
     refreshSources();
+    if (restoreFocus) modal.querySelector('input:not([disabled]), select:not([disabled]), button:not([disabled])')?.focus();
   }
-  render(); return { close };
+  render(); return { close, destroy: dispose };
+}
+
+export function renderAccountVirtualSettings(options) {
+  if (!options.container || options.accountId == null) throw new Error('An account editor is required.');
+  return openVirtualAccountsModal(options);
 }

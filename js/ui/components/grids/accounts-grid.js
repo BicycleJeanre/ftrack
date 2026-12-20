@@ -3,7 +3,7 @@
 
 import * as AccountManager from '../../../app/managers/account-manager.js';
 import { installFieldNotes } from '../widgets/field-notes.js';
-import { openVirtualAccountsModal } from '../modals/virtual-accounts-modal.js';
+import { renderAccountVirtualSettings } from '../modals/virtual-accounts-modal.js';
 import * as DataService from '../../../app/services/data-service.js';
 import { loadLookup } from '../../../app/services/lookup-service.js';
 import {
@@ -33,6 +33,26 @@ import {
 
 const accountsGridState = new GridStateManager('accounts');
 let lastAccountsTable = null;
+
+export function disposeVirtualEditors(root) {
+  root?.querySelectorAll('.account-virtual-settings').forEach(node => node.__disposeVirtual?.());
+}
+
+// Existing detail editor is also the destination of transaction Budget shortcuts.
+export async function openAccountEditor(accountId, allocationId = '') {
+  const table = lastAccountsTable;
+  if (!table) throw new Error('Accounts are not available.');
+  if (!table.initialized) await new Promise(resolve => {
+    const ready = () => { table.off('tableBuilt', ready); resolve(); }; table.on('tableBuilt', ready);
+  });
+  table.clearFilter(true);
+  const filter = document.querySelector('#account-type-filter-select'); if (filter) filter.value = '';
+  const row = table.getRow(Number(accountId));
+  if (!row) throw new Error('Account not found.');
+  row.getElement().dataset.budgetAllocationId = allocationId;
+  await row.update({ _detailsOpen: true }); row.reformat();
+  row.getElement().scrollIntoView({ block: 'nearest' });
+}
 
 function createHeaderFilterItem(labelText, control, className = '') {
   const item = document.createElement('div');
@@ -304,6 +324,7 @@ function renderAccountsRowDetails({
   if (rowEl.classList.contains('tabulator-group')) return;
 
   let detailsEl = rowEl.querySelector('.accounts-row-details');
+  disposeVirtualEditors(detailsEl);
   if (!detailsEl) {
     detailsEl = document.createElement('div');
     detailsEl.className = 'accounts-row-details';
@@ -545,7 +566,15 @@ function renderAccountsRowDetails({
 
   installFieldNotes(grid, { scenarioId: scenarioState.get().id, kind: 'account', id: rowData.id,
     fields: { Description: 'description', 'Goal Amount': 'goalAmount', 'Goal Date': 'goalDate' } }).catch(error => notifyError(error.message));
+  const budgetFields = document.createElement('div'); grid.append(budgetFields);
   detailsEl.appendChild(grid);
+  renderAccountVirtualSettings({ container: budgetFields, scenarioId: scenarioState.get().id, accountId: rowData.id,
+    allocationId: rowEl.dataset.budgetAllocationId || '',
+    onSaved: updated => {
+      scenarioState.set(updated); const saved = updated.accounts.find(a => a.id === rowData.id);
+      rowData.behavior = saved.behavior; rowData.behaviorEffectiveDate = saved.behaviorEffectiveDate;
+    }
+  }).catch(error => notifyError(error.message));
 }
 
 function createAccountTypeSelect({ lookupData, currentValue }) {
@@ -585,6 +614,7 @@ function renderAccountsSummaryList({
   reloadAccountsGrid,
   logger
 }) {
+  disposeVirtualEditors(container);
   container.innerHTML = '';
 
   const list = document.createElement('div');
@@ -628,6 +658,7 @@ function renderAccountsSummaryList({
 
     const card = document.createElement('div');
     card.className = 'account-card';
+    card.dataset.accountId = account.id;
 
     const content = document.createElement('div');
     content.className = 'account-card-content';
@@ -656,6 +687,8 @@ function renderAccountsSummaryList({
     meta.appendChild(typeEl);
     meta.appendChild(groupEl);
     meta.appendChild(balanceEl);
+    const behaviorBadge = document.createElement('span'); behaviorBadge.className = 'account-behavior';
+    behaviorBadge.textContent = account.behavior === 'virtual' ? 'Virtual' : ''; meta.append(behaviorBadge);
 
     content.appendChild(nameEl);
     content.appendChild(meta);
@@ -888,12 +921,14 @@ function renderAccountsSummaryList({
     form.appendChild(periodicFormField);
     form.appendChild(tagsFormField);
     if (scheduleFormField) form.appendChild(scheduleFormField);
+    const budgetFields = document.createElement('div'); budgetFields.className = 'form-field--full'; form.append(budgetFields);
     installFieldNotes(form, { scenarioId: scenarioState.get().id, kind: 'account', id: account.id,
       fields: { Name: 'name', Type: 'type', 'Starting Balance': 'startingBalance', Description: 'description',
         'Goal Amount': 'goalAmount', 'Goal Date': 'goalDate' } }).catch(error => notifyError(error.message));
 
     async function handleDocMouseDown(e) {
       if (document.querySelector('.modal-overlay')) return;
+      if (budgetFields.dataset.virtualBusy === 'true') return;
       if (!card.contains(e.target)) {
         document.removeEventListener('mousedown', handleDocMouseDown);
         exitEditMode();
@@ -906,9 +941,16 @@ function renderAccountsSummaryList({
       content.style.display = 'none';
       actions.style.display = 'none';
       document.addEventListener('mousedown', handleDocMouseDown);
+      if (!budgetFields.childElementCount) renderAccountVirtualSettings({ container: budgetFields,
+        scenarioId: scenarioState.get().id, accountId: account.id, onSaved: updated => {
+          scenarioState.set(updated); const saved = updated.accounts.find(a => a.id === account.id);
+          account.behavior = saved.behavior; account.behaviorEffectiveDate = saved.behaviorEffectiveDate;
+          behaviorBadge.textContent = saved.behavior === 'virtual' ? 'Virtual' : '';
+        } }).catch(error => notifyError(error.message));
     };
 
     const exitEditMode = () => {
+      budgetFields.__disposeVirtual?.(); budgetFields.replaceChildren();
       document.removeEventListener('mousedown', handleDocMouseDown);
       form.style.display = 'none';
       content.style.display = 'block';
@@ -997,6 +1039,7 @@ function renderAccountsSummaryList({
     form.addEventListener('focusout', () => {
       setTimeout(async () => {
         if (document.querySelector('.modal-overlay')) return;
+        if (budgetFields.dataset.virtualBusy === 'true') return;
         if (form.style.display !== 'grid') return;
         if (!form.contains(document.activeElement)) {
           await doSave();
@@ -1313,6 +1356,7 @@ export async function loadAccountsGrid({
   const activeTypeFilter = String(dropdownState[typeFilterStateKey] || '');
 
   if (!workflowConfig?.showAccounts) {
+    disposeVirtualEditors(container);
     container.innerHTML = '';
     return;
   }
@@ -1469,12 +1513,6 @@ export async function loadAccountsGrid({
       controls.appendChild(inlineFilters);
       controls.appendChild(inlineAddButton);
       controls.appendChild(inlineManageGroupsButton);
-      const virtualButton = document.createElement('button');
-      virtualButton.type = 'button'; virtualButton.className = 'icon-btn'; virtualButton.textContent = 'Virtual budgets';
-      virtualButton.addEventListener('click', () => openVirtualAccountsModal({ scenarioId: currentScenario.id,
-        onSaved: async (updated) => { scenarioState?.set?.(updated); await loadAccountsGrid({ container, scenarioState,
-          getWorkflowConfig, reloadMasterTransactionsGrid, logger }); } }).catch(error => notifyError(error.message)));
-      controls.appendChild(virtualButton);
 
       const accountsFilterModal = createFilterModal({
         id: 'accounts-filters-modal',
@@ -1614,6 +1652,7 @@ export async function loadAccountsGrid({
         : displayAccounts;
 
       try {
+        disposeVirtualEditors(gridContainer);
         accountsTable?.destroy?.();
       } catch (_) {
         // ignore
@@ -1681,6 +1720,7 @@ export async function loadAccountsGrid({
       accountsTable?.__ftrackColumnsKey !== columnsKey;
 
     if (shouldRebuildTable) {
+      disposeVirtualEditors(gridContainer);
       try {
         accountsTable?.destroy?.();
       } catch (_) {
@@ -1733,6 +1773,7 @@ export async function loadAccountsGrid({
 
       accountsTable.__ftrackColumnsKey = columnsKey;
     } else {
+      disposeVirtualEditors(gridContainer);
       await refreshGridData(accountsTable, enrichedAccounts);
     }
 

@@ -8,6 +8,28 @@
 - Implementation baseline: 0d4c87b
 - Scope: Completed Standard/Virtual behavior integration, published to production after explicit authorization.
 
+### Account-editor integration follow-up (pending promotion)
+
+The user requested that related controls live in existing account forms rather
+than a separate management destination. This follow-up is implemented on
+`codex/account-virtual-editors`, based on `origin/main` at `92114a1`, in the
+existing `/Users/jay/gr/ftrack` checkout. No linked worktree was created.
+
+Summary account forms and expanded detail rows now contain behavior conversion,
+period funding/detail links, fixed/calculated allowances and close/reopen.
+Quick creation includes behavior. Transaction budget shortcuts open the matching
+account and allocation in Accounts (Detail). The old toolbar destination is
+removed; checker draft repair retains the shared fields and explicit Apply.
+No schema, calculation contract, Firebase rules or live financial data changed.
+
+Validation: 266 unit tests passed, one existing emulator test skipped; 175
+browser tests passed in the full run, with one timing-sensitive performance
+check exceeding its threshold by 399 ms. That check passed unchanged in its
+focused rerun together with the account tests (6 passed). Final inline-budget
+tests passed (5), including phones, conversion cancellation, draft preservation,
+calculated budgets, quick creation and checker repairs. Build smoke and workflow
+QC passed. This follow-up is not deployed until separately promoted.
+
 ## 1.0 Agreed direction
 
 Introduce one new account behavior, **Virtual**, alongside **Standard**.
@@ -371,11 +393,13 @@ The remaining work from checkpoint 10 is implemented on dev:
   NAV, financial summary cards and fund ownership do not treat allowances as
   assets or investors. Old Standard interpretation remains before conversion.
   Refunds remain signed; overdue forecasts do not charge old actuals again.
-- Shared **Virtual budgets** controls in Accounts and Plan & Actuals support
+- Shared budget fields embedded in the existing Accounts summary/detail editors support
   conversion previews, normal account pickers/quick creation, existing or new
   funding transactions, explicit detail membership, fixed/calculated limits,
   custom reporting windows, close/reopen and link repair. Non-calendar budget
-  windows appear in the Period selector.
+  windows appear in the Period selector. Quick creation includes account behavior;
+  Plan & Actuals budget shortcuts open the corresponding account editor. The
+  separate Virtual budgets toolbar/management destination has been removed.
 - Normal occurrence commands, statement reconciliation and rule edits refresh
   membership/lineage safely. Newly entered Virtual-primary purchases join their
   configured period; uncertain remaps fail rather than guessing. Allocation

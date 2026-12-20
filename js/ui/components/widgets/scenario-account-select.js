@@ -25,7 +25,7 @@ export function createScenarioAccountSelectors({getScenario,onCreated=()=>{},onE
       event.stopImmediatePropagation();populate(select,options,previous);
       try{
         const scenario=getScenario();
-        const payload=await openQuickAccountModal({defaultTypeId,requireGoal});if(!payload||!isCurrent()||!select.isConnected)return;
+        const payload=await openQuickAccountModal({defaultTypeId,requireGoal,defaultOpenDate:scenario.timeframe?.startDate||undefined});if(!payload||!isCurrent()||!select.isConnected)return;
         const data=await AccountManager.create(scenario.id,{...payload,openDate:scenario.timeframe?.startDate||scenario.projection?.config?.startDate||null},{notify:false});
         const updated=data.scenarios.find(s=>Number(s.id)===Number(scenario.id));
         // AccountManager appends the created account in the serialized write.

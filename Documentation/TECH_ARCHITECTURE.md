@@ -104,6 +104,13 @@ Presentation code may format and aggregate display data. Persistent business
 mutations belong in managers, and financial/occurrence resolution belongs in
 domain modules.
 
+Extend existing entity editors and established locations for related settings.
+Do not add separate settings forms or destinations for an existing entity unless
+explicitly requested. Reuse shared field components across summary/detail views,
+quick creation and checker drafts. In particular, Standard/Virtual behavior and
+period allowance settings belong in account editors; budget transaction actions
+navigate to those editors rather than opening an independent management screen.
+
 ### 2.2 Application Layer
 
 **Location**: `js/app/`
