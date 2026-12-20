@@ -15,7 +15,8 @@ type AppData = {
   schemaVersion: number,
   scenarios: Scenario[],
   uiState: UiState,
-  migrationReport?: MigrationReport | null
+  migrationReport?: MigrationReport | null,
+  syncMetadata?: { version: 1, fields: Record<string, { at: number, writer: string }> }
 }
 
 type UiState = {
@@ -49,6 +50,13 @@ type UiState = {
   merely because the actual differs from the plan.
 - Migration reports are stored at the app-data root so automatic and
   imported migrations remain inspectable and recoverable.
+- Field-level synchronization uses `schemaVersion = 50`. `syncMetadata.fields`
+  maps JSON-encoded stable record/field paths to millisecond logical timestamps
+  and writer IDs. Deleted paths retain their timestamps (tombstones). Existing
+  records and IDs are preserved on upgrade; historical field timestamps are not
+  invented. New numeric IDs are collision-resistant safe integers, not sequences.
+  UI navigation is device-local and is not a financial edit. Keep metadata in
+  exports and cloud snapshots; older clients must not strip it while saving.
 
 ### Scenario working notes (schema 48)
 

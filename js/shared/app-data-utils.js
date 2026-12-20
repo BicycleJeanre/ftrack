@@ -1,5 +1,5 @@
 // app-data-utils.js
-// Shared helpers for persisting schemaVersion 49 app data.
+// Shared helpers for persisting schemaVersion 50 app data.
 
 import { DEFAULT_WORKFLOW_ID, getWorkflowById } from './workflow-registry.js';
 import { formatDateOnly, parseDateOnly } from './date-utils.js';
@@ -7,7 +7,7 @@ import { upgradeStatementMapping, upgradeStatementImport } from './statement-wor
 import { normalizeBusinessModel } from '../domain/calculations/business-model.js?v=workshop-pause-range-1';
 import { WORKSHOP_STRATEGIES } from './workshop-strategies.js';
 
-export const CURRENT_SCHEMA_VERSION = 49;
+export const CURRENT_SCHEMA_VERSION = 50;
 export const DEFAULT_PERIOD_TYPE_ID = 3; // Month
 const VALID_OCCURRENCE_STATUSES = new Set(['planned', 'actual', 'skipped']);
 const VALID_OCCURRENCE_ORIGINS = new Set(['generated', 'manual', 'migrated']);
@@ -85,18 +85,20 @@ export function getDefaultProjectionWindowDates(now = new Date()) {
 }
 
 /**
- * Return the next available integer ID for a collection of objects with an `id` field.
- * Guarantees a monotonically increasing, gap-free ID without spreads on large arrays.
+ * Allocate a collision-resistant safe integer for records created on independent
+ * devices or in prepared agent snapshots. Existing IDs are never renumbered.
  * @param {Array<{id?: number}>} collection
  * @returns {number}
  */
 export function allocateNextId(collection) {
-  if (!Array.isArray(collection) || collection.length === 0) return 1;
-  const max = collection.reduce((m, item) => {
-    const id = Number(item.id);
-    return Number.isFinite(id) && id > m ? id : m;
-  }, 0);
-  return max + 1;
+  const existing = new Set((collection || []).map(item => Number(item.id)));
+  const bytes = new Uint32Array(2);
+  for (;;) {
+    globalThis.crypto.getRandomValues(bytes);
+    const id = (bytes[0] & 0x1fffff) * 4294967296 + bytes[1];
+    // Leave headroom for legacy bulk helpers that allocate a run of IDs.
+    if (id > 0 && id < Number.MAX_SAFE_INTEGER - 1_000_000 && !existing.has(id)) return id;
+  }
 }
 
 function normalizeReviewReminders(rawReminders) {
@@ -855,6 +857,7 @@ export function sanitizeAppDataForWrite(rawAppData) {
   if (normalized.migrationReport !== undefined && normalized.migrationReport !== null) {
     next.migrationReport = normalized.migrationReport;
   }
+  if (normalized.syncMetadata !== undefined) next.syncMetadata = normalized.syncMetadata;
   return next;
 }
 
@@ -867,6 +870,7 @@ export function normalizeAppData(raw) {
     schemaVersion: typeof base.schemaVersion === 'number' ? base.schemaVersion : CURRENT_SCHEMA_VERSION,
     scenarios: scenarios.map(normalizeScenario),
     uiState,
+    ...(base.syncMetadata !== undefined ? { syncMetadata: base.syncMetadata } : {}),
     ...(base.migrationReport && typeof base.migrationReport === 'object'
       ? { migrationReport: base.migrationReport }
       : {})

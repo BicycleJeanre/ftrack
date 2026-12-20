@@ -1014,17 +1014,16 @@ function renderAccountsSummaryList({
       };
       if (nextGoalAmount !== undefined) updatePayload.goalAmount = Number.isNaN(nextGoalAmount) ? null : nextGoalAmount;
       if (nextGoalDate !== undefined) updatePayload.goalDate = nextGoalDate;
+      // Do not resend untouched values from an editor opened before an agent edit.
+      for (const key of Object.keys(updatePayload)) {
+        const previous = key === 'type' ? account.type?.id ?? account.type : account[key];
+        const next = key === 'type' ? updatePayload.type?.id ?? updatePayload.type : updatePayload[key];
+        if (JSON.stringify(previous ?? null) === JSON.stringify(next ?? null)) delete updatePayload[key];
+      }
 
       try {
-        await AccountManager.update(scenario.id, account.id, updatePayload);
-
-        account.name = nextName;
-        account.type = nextType;
-        account.startingBalance = Number.isNaN(nextBalance) ? 0 : nextBalance;
-        account.description = nextDescription;
-        account.tags = [...cardTags];
-        if (nextGoalAmount !== undefined) account.goalAmount = updatePayload.goalAmount;
-        if (nextGoalDate !== undefined) account.goalDate = nextGoalDate;
+        const saved = await AccountManager.update(scenario.id, account.id, updatePayload);
+        Object.assign(account, saved.scenarios.find(item => item.id === scenario.id).accounts.find(item => item.id === account.id));
 
         nameEl.textContent = account?.name || 'Untitled';
         typeEl.textContent = account?.type?.name || 'Unspecified';
@@ -1766,7 +1765,8 @@ export async function loadAccountsGrid({
           }
 
           const scenario = scenarioState?.get?.();
-          await AccountManager.update(scenario.id, account.id, account);
+          const field = cell.getField();
+          await AccountManager.update(scenario.id, account.id, { [field]: account[field] });
           document.dispatchEvent(new CustomEvent('forecast:accountsUpdated'));
         }
       });

@@ -23,7 +23,7 @@ const tools = [
     inputSchema: { ...schema({ requestId: string, operations: { type: 'array', minItems: 1, maxItems: 30,
       items: { ...schema({ operation: string, args: { type: 'array' } }), required: ['operation', 'args'] } } }),
     required: ['requestId', 'operations'] } },
-  { name: 'ftrack_apply', description: 'Apply a prepared proposal atomically after approval. App write access must be enabled. Rejects stale data. Retry the SAME proposalId after an uncertain outcome. Keeps recovery backup in the app, never Git.',
+  { name: 'ftrack_apply', description: 'Apply a prepared proposal atomically after approval. App write access must be enabled. Independent edits merge; the latest timestamp wins for the same field, with decisions reported. Invalid combined data is rejected. Retry the SAME proposalId after an uncertain outcome. Keeps recovery backup in the app, never Git.',
     inputSchema: { ...schema({ proposalId: string, approved: { const: true } }), required: ['proposalId', 'approved'] } }
 ].map(tool => ({ ...tool, annotations: { readOnlyHint: tool.name !== 'ftrack_apply',
   destructiveHint: tool.name === 'ftrack_apply', openWorldHint: false, idempotentHint: true } }));

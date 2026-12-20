@@ -114,7 +114,7 @@ function baseData(overrides = {}) {
     ...overrides.scenario
   };
   return {
-    schemaVersion: 49,
+    schemaVersion: 50,
     scenarios: [scenario],
     uiState: {},
     ...overrides.app

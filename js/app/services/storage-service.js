@@ -9,15 +9,26 @@ import {
     createDefaultAppData,
     sanitizeAppDataForWrite
 } from '../../shared/app-data-utils.js';
+import { stampWorkspaceChanges } from '../../shared/workspace-merge.js';
 
 // Web storage key
 export const STORAGE_KEY = 'ftrack:app-data';
+const CLOCK_KEY = 'ftrack:sync-clock:v1';
+function readClock() {
+    const value = Number(localStorage.getItem(CLOCK_KEY) || 0);
+    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+export function observeChangeClock(data) {
+    const observed = Object.values(data?.syncMetadata?.fields || {}).reduce((latest, stamp) => Math.max(latest, stamp.at), 0);
+    const previous = readClock();
+    if (observed > previous) localStorage.setItem(CLOCK_KEY, String(observed));
+}
 
 let transactionQueue = Promise.resolve(); // serialize transactions (read-modify-write) to avoid races
 const commitListeners = new Set();
 
-function dispatchCommit(source) {
-    const commit = { source, committedAt: new Date().toISOString() };
+function dispatchCommit(source, financialChanged = true) {
+    const commit = { source, financialChanged, committedAt: new Date().toISOString() };
     commitListeners.forEach((listener) => {
         try {
             listener(commit);
@@ -71,9 +82,27 @@ export async function read() {
 async function writeUnlocked(data, options = {}) {
     try {
         assertCurrentSchemaVersion(data);
-        const sanitized = sanitizeAppDataForWrite(data);
+        let sanitized = sanitizeAppDataForWrite(data);
+        let financialChanged = true;
+        if (options.source !== 'cloud') {
+            let writer = localStorage.getItem('ftrack:sync-writer:v1');
+            if (!writer) { writer = crypto.randomUUID(); localStorage.setItem('ftrack:sync-writer:v1', writer); }
+            let before = options.before;
+            if (!before) {
+                try { before = await read(); }
+                catch (error) {
+                    if (error.name !== 'SchemaVersionError') throw error;
+                    // A reviewed import/upgrade can replace legacy data. Reading
+                    // for diffing must not itself rewrite or silently migrate it.
+                    before = sanitizeAppDataForWrite(JSON.parse(localStorage.getItem(STORAGE_KEY)));
+                }
+            }
+            const stamped = stampWorkspaceChanges(before, sanitized, writer, Math.max(Date.now(), readClock() + 1));
+            sanitized = stamped.data; financialChanged = stamped.changed;
+        }
+        observeChangeClock(sanitized);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
-        dispatchCommit(options.source || 'local');
+        dispatchCommit(options.source || 'local', financialChanged);
     } catch (err) {
         if (err.name === 'QuotaExceededError') {
             throw new Error('Storage quota exceeded. Please export and clear old data.');
@@ -148,8 +177,9 @@ export async function transaction(modifyFn, options = {}) {
     // Ensure transactions happen sequentially to avoid race conditions when generating new IDs
     const operation = transactionQueue.catch(() => undefined).then(() => withWorkspaceLock(async () => {
         const data = await read();
+        const before = structuredClone(data);
         const modified = await modifyFn(data);
-        if (modified !== data || !options.skipUnchanged) await writeUnlocked(modified, options);
+        if (modified !== data || !options.skipUnchanged) await writeUnlocked(modified, { ...options, before });
         return modified;
     }));
 

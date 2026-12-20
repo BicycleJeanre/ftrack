@@ -37,7 +37,7 @@ import {
 import * as UiStateManager from '../../app/managers/ui-state-manager.js';
 import { normalizeCanonicalTransaction, transformTransactionToRows, mapEditToCanonical } from '../transforms/transaction-row-transformer.js';
 import { loadLookup } from '../../app/services/lookup-service.js';
-import { buildGridContainer } from '../components/forecast/forecast-layout.js?v=persistent-agent-2';
+import { buildGridContainer } from '../components/forecast/forecast-layout.js?v=field-sync-3';
 import {
   updateTransactionTotals as updateTransactionTotalsCore,
   updateBudgetTotals as updateBudgetTotalsCore
@@ -95,7 +95,7 @@ import {
   getScenarioPeriods
 } from '../../app/services/data-service.js';
 import { generateProjections } from '../../domain/calculations/projection-engine.js?v=20260928-scenario-timeframe-charts-55';
-import { initializeCloudSync } from '../../app/services/cloud-sync-coordinator.js?v=workshop-recovery-1';
+import { initializeCloudSync } from '../../app/services/cloud-sync-coordinator.js?v=field-sync-2';
 
 let currentScenario = null;
 let uiState = null;

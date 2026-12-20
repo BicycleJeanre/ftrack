@@ -177,7 +177,7 @@ function normalizeLineItems(rawItems, fallbackDate = null) {
         `lineItems[${index}] must be an object.`
       );
     }
-    const id = String(rawItem.id || `line-${index + 1}`).trim();
+    const id = String(rawItem.id || `line-${crypto.randomUUID()}`).trim();
     if (!id || seenIds.has(id)) {
       throw new OccurrenceCommandError(
         'invalid-line-item-id',

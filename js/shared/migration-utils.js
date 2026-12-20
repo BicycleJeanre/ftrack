@@ -811,7 +811,7 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
     );
   }
 
-  if ([46, 47, 48].includes(Number(legacy?.schemaVersion))) {
+  if ([46, 47, 48, 49].includes(Number(legacy?.schemaVersion))) {
     const migratedAt = typeof now === 'string' && now ? now : new Date().toISOString();
     const migrated = sanitizeAppDataForWrite({ ...legacy, schemaVersion: CURRENT_SCHEMA_VERSION });
     migrated.migrationReport = {
@@ -831,7 +831,8 @@ export function migrateAppData(legacy, { now = new Date().toISOString() } = {}) 
         existingTransactionsAndStatementsPreserved: true
       } } : {}),
       ...(Number(legacy.schemaVersion) < 48 ? { scenarioNotesUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingFinancialDataPreserved: true } } : {}),
-      partialPaymentUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingActualsRemainComplete: true }
+      ...(Number(legacy.schemaVersion) < 49 ? { partialPaymentUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), existingActualsRemainComplete: true } } : {}),
+      fieldSyncUpgrade: { fromSchemaVersion: Number(legacy.schemaVersion), historicalTimestampsNotInvented: true }
     };
     return migrated;
   }

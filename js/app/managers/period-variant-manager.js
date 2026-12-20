@@ -84,7 +84,7 @@ export async function create(scenarioId, {
 }) {
   return transact(scenarioId, (scenario) => {
     const now = new Date().toISOString();
-    const id = `period-variant-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = `period-variant-${crypto.randomUUID()}`;
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Enter a name for the what-if snapshot.');
     const variant = {
@@ -162,8 +162,8 @@ export async function createOccurrence(scenarioId, variantId, input = {}) {
     const index = variant.occurrences.length;
     const occurrence = snapshotOccurrence({
       ...clonePlain(input),
-      id: `${variant.id}-${Date.now()}`,
-      occurrenceKey: `variant:${variant.id}:occurrence:${Date.now()}-${index + 1}`,
+      id: `${variant.id}-${crypto.randomUUID()}`,
+      occurrenceKey: `variant:${variant.id}:occurrence:${crypto.randomUUID()}`,
       status: 'planned',
       actualAmount: null,
       actualDate: null,
@@ -186,8 +186,8 @@ export async function duplicateOccurrence(scenarioId, variantId, occurrenceKey) 
     const index = variant.occurrences.length;
     const occurrence = snapshotOccurrence({
       ...clonePlain(source),
-      id: `${variant.id}-${Date.now()}`,
-      occurrenceKey: `variant:${variant.id}:occurrence:${Date.now()}-${index + 1}`,
+      id: `${variant.id}-${crypto.randomUUID()}`,
+      occurrenceKey: `variant:${variant.id}:occurrence:${crypto.randomUUID()}`,
       status: 'planned',
       actualAmount: null,
       actualDate: null,

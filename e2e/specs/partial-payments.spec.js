@@ -81,7 +81,7 @@ test('schema 48 browser data upgrades without reopening existing actuals', async
   Object.assign(data.scenarios[0].transactionOccurrences[0], { status: 'actual', actualAmount: 400, actualDate: '2026-01-10' });
   await page.addInitScript(data => localStorage.setItem('ftrack:app-data', JSON.stringify(data)), data);
   await page.goto('/pages/ftrack.html');
-  const review = page.locator('.data-upgrade-modal'); await expect(review).toContainText('48 → 49');
+  const review = page.locator('.data-upgrade-modal'); await expect(review).toContainText('48 → 50');
   await review.getByRole('button', { name: 'Apply Upgrade to Browser Data', exact: true }).click();
   await expect(page.locator('.data-upgrade-modal')).toHaveCount(0);
   await selectWorkflow(page, 'General'); await page.getByRole('tab', { name: 'Period', exact: true }).click();

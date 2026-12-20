@@ -6,6 +6,7 @@
 
 import * as DataStore from './storage-service.js';
 import { CURRENT_SCHEMA_VERSION } from '../../shared/app-data-utils.js';
+import { validSyncMetadata } from '../../shared/workspace-merge.js';
 import { parseStatement } from '../../shared/statement-utils.js';
 import { normalizeStatementMapping } from '../../shared/statement-mapping-utils.js';
 import { validateStatementPeriod, inStatementPeriod, normalizeAmountMatching } from '../../shared/statement-workflow-utils.js';
@@ -1020,6 +1021,7 @@ function validateScenario(scenario) {
 export function validateAppData(data) {
     const scenarios = Array.isArray(data?.scenarios) ? data.scenarios : [];
     const rootIssues = [];
+    if (!validSyncMetadata(data?.syncMetadata)) rootIssues.push(issue('syncMetadata', 'Invalid field-level change timestamps.'));
     if (data?.schemaVersion !== CURRENT_SCHEMA_VERSION) {
         rootIssues.push(issue(
             'schemaVersion',

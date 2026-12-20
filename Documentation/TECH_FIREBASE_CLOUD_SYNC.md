@@ -27,12 +27,68 @@ Do not add service-account, Admin SDK, or private key material to FTrack. The
 web-app configuration identifies the Firebase project; Authentication and
 Firestore Security Rules authorize data access.
 
-Schema 49 release prerequisite: publish the updated `firestore.rules` alongside
-the application before enabling cloud writes. The rules require schema 49 for
+Schema 50 release prerequisite: publish the updated `firestore.rules` alongside
+the application before enabling cloud writes. The rules require schema 50 for
 new snapshots. Older snapshots are integrity-verified before in-memory migration;
 their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
+
+Pending on `codex/persistent-agent-connections`: schema-50 field-level merging,
+in addition to the six-month pairing and trend-view changes. These rules and
+changes are not deployed. Production remains schema 49 as recorded below.
+
+### Field-level synchronization (schema 50, pending promotion)
+
+The browser and agent use the same transaction queue and workspace Web Lock.
+Every committed financial change records a timestamp for its changed field,
+keyed by stable entity ID rather than array index. Cloud reconciliation loads
+the last synchronized revision as its common ancestor. Changes to separate
+fields or records merge; changes to the same field use the latest timestamp.
+Timestamp ties use writer-ID ordering. The local logical clock observes remote
+and prepared-agent timestamps so a later local edit cannot move backward when
+the system clock does. Truly concurrent offline edits still depend on recorded
+device time; this is not a claim of globally accurate wall-clock ordering.
+
+Deletion timestamps are retained. Separate payment/planned lines merge by ID,
+and their derived amount is recomputed. New IDs are collision-resistant numeric
+safe integers; existing IDs and references are not renumbered. Ambiguous legacy
+ID collisions, unavailable common ancestors, missing competing timestamps, or
+combined data that fails validation stop for review rather than dropping data.
+Generated projections are marked stale after combined edits and refreshed by
+the existing application workflow.
+
+Agent proposals retain their base snapshot. Applying a reviewed proposal merges
+its changed fields into the latest workspace, instead of rejecting unrelated
+edits or replacing all scenarios. The apply receipt reports timestamp decisions.
+Proposal expiry, explicit approval, validation, recovery backups and idempotent
+retries remain in place. Existing account and occurrence editors send only the
+fields actually changed, avoiding accidental stale-field replacements.
+
+Cloud uploads retain pending edits made during an upload and send them afterward.
+Manifest handling is serialized, and sync bookkeeping uses the workspace lock.
+Navigation alone does not create pending financial changes. Navigation state is
+kept on the current device when merging remote data.
+
+The pre-merge local snapshot is retained outside Git and can be downloaded using
+**Export pre-merge backup** in the existing Account & Cloud Save dialog. Cloud
+revision history remains available. Explicit whole-workspace choices are still
+available for unsafe legacy cases, and are recorded as new timestamped choices.
+
+Workspace handoff: reuse `/Users/jay/gr/ftrack` and
+`codex/persistent-agent-connections`, continuing from `8c3d46c` (production base
+`cbd88ab`). No live records or Firebase rules have been modified in development.
+Keep the primary checkout for user testing and the next authorized promotion;
+the unrelated spreadsheet is untouched and no linked worktree was created.
+Validation: 289 unit tests passed (one existing emulator test skipped), the full
+browser suite passed 184 tests, and the final focused cloud/agent/payment/recovery
+run passed 8 tests. Build smoke and workflow QC passed. The mobile visual baseline
+was inspected and updated because navigation no longer shows a false pending-sync
+dot. Cloud tests replace Firebase with an isolated synthetic adapter; no live
+financial data was read or written. The schema-50 rules remain source-only until
+an authorized release publishes them before the application.
+
+### Previous production publication (schema 49)
 
 Schema-49 partial-payment support and the inline account-editor integration
 were promoted from `codex/account-virtual-editors` to main at `5a3d56a` after
@@ -151,7 +207,7 @@ added later without moving existing data.
 {
   format: 'ftrack-snapshot-v1',
   activeRevision: 'revision-id',
-  schemaVersion: 49,
+  schemaVersion: 50,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',
@@ -165,7 +221,7 @@ added later without moving existing data.
 ```js
 {
   format: 'ftrack-snapshot-v1',
-  schemaVersion: 49,
+  schemaVersion: 50,
   chunkCount: 3,
   byteLength: 1234567,
   sha256: 'hex-digest',

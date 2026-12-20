@@ -2,6 +2,8 @@ import * as Store from './storage-service.js';
 import { createModal } from '../../ui/components/modals/modal-factory.js';
 import { downloadJsonData } from './export-service.js';
 import { agentCatalog } from '../../shared/agent-command-catalog.mjs';
+import { mergeWorkspaces } from '../../shared/workspace-merge.js';
+import { validateAppData } from './validation-service.js';
 
 const ENDPOINT = 'http://127.0.0.1:17865';
 const BACKUP_KEY = 'ftrack:agent-recovery:v1';
@@ -86,11 +88,12 @@ export async function executeAgentRequest(tool, input) {
     const baseRevision = await agentWorkspaceRevision(workspace);
     const result = await isolated(workspace, { kind: 'prepare', operations: input.operations });
     if (!result.applicable) return result;
+    Store.observeChangeClock(result.data);
     if (proposals.size >= 10) throw new Error('Ten proposals are pending. Apply one or disconnect to clear them.');
     const proposalId = crypto.randomUUID();
     const response = { proposalId, baseRevision, expiresAt: new Date(Date.now() + 600_000).toISOString(),
       changes: result.changes, validation: result.validation, applicable: true };
-    proposals.set(proposalId, { ...response, data: result.data, operations: input.operations });
+    proposals.set(proposalId, { ...response, base: workspace, data: result.data, operations: input.operations });
     requests.set(input.requestId, { requestHash, response });
     return response;
   }
@@ -102,27 +105,30 @@ export async function executeAgentRequest(tool, input) {
   if (receipt) return { ...receipt, alreadyApplied: true };
   const proposal = proposals.get(input.proposalId);
   if (!proposal || Date.parse(proposal.expiresAt) < Date.now()) throw new Error('Proposal is missing or expired. Prepare again.');
-  const afterRevision = await agentWorkspaceRevision(proposal.data);
+  let afterRevision;
+  let mergeDecisions = [];
   // If a prior call committed but its response/receipt was lost, recover it.
   const backup = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
-  if (backup?.proposalId === input.proposalId && await agentWorkspaceRevision(workspace) === afterRevision) {
-    return { proposalId: input.proposalId, applied: true, alreadyApplied: true, revision: afterRevision };
+  if (backup?.proposalId === input.proposalId && await agentWorkspaceRevision(workspace) === backup.afterRevision) {
+    return { proposalId: input.proposalId, applied: true, alreadyApplied: true, revision: backup.afterRevision };
   }
   let checked = false;
   await Store.transaction(async current => {
     if (!allowWrites || !connected) throw new Error('Connection or write permission was revoked.');
-    if (await agentWorkspaceRevision(current) !== proposal.baseRevision) {
-      throw new Error('Workspace changed since preparation. No data was applied. Prepare again.');
-    }
+    const merged = mergeWorkspaces(proposal.base, current, proposal.data);
+    const validation = validateAppData(merged.data);
+    if (!validation.isValid) throw new Error('Combined edits fail validation. No data was applied; review and prepare again.');
+    mergeDecisions = merged.decisions;
+    afterRevision = await agentWorkspaceRevision(merged.data);
     // Refuse to commit if a recovery snapshot cannot fit in browser storage.
     localStorage.setItem(BACKUP_KEY, JSON.stringify({ proposalId: input.proposalId,
       createdAt: new Date().toISOString(), afterRevision, data: current }));
     checked = true;
-    return { ...current, scenarios: proposal.data.scenarios, migrationReport: proposal.data.migrationReport };
+    return merged.data;
   }, { source: 'agent' });
   if (!checked) throw new Error('Agent change was not applied.');
   const applied = { proposalId: input.proposalId, applied: true, revision: afterRevision,
-    appliedAt: new Date().toISOString(), operations: proposal.operations.map(row => row.operation) };
+    appliedAt: new Date().toISOString(), operations: proposal.operations.map(row => row.operation), mergeDecisions };
   try { localStorage.setItem(RECEIPTS_KEY, JSON.stringify([...receipts, applied].slice(-50))); } catch (_) { /* recovery snapshot still exists */ }
   proposals.delete(input.proposalId);
   document.dispatchEvent(new CustomEvent('ftrack:agentDataApplied'));

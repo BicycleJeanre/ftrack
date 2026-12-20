@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Field-level cloud and agent synchronization: merge independent edits, use
+  latest timestamps for competing fields, retain deletion history and a
+  downloadable pre-merge backup. New records use collision-resistant IDs.
 - Plan & Actuals Chart view with planned/actual/both line selection, plus
   projection balance and money-in/out line trends using shared chart styling.
 - Partial payments in the existing item editor: record actuals while keeping a

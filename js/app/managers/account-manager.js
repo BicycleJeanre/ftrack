@@ -186,7 +186,7 @@ export async function update(scenarioId, accountId, updates) {
         // even when the user doesn't touch the goal amount input.
         if (updates && Object.prototype.hasOwnProperty.call(updates, 'goalDate')) {
             const nextGoalDate = updates.goalDate;
-            const nextGoalAmount = updates.goalAmount;
+            const nextGoalAmount = Object.hasOwn(updates, 'goalAmount') ? updates.goalAmount : scenario.accounts[accountIndex].goalAmount;
             const isSettingGoalDate = nextGoalDate !== null && nextGoalDate !== undefined && String(nextGoalDate) !== '';
             const goalAmountBlank = nextGoalAmount === null || nextGoalAmount === undefined || nextGoalAmount === '';
             if (isSettingGoalDate && goalAmountBlank) {

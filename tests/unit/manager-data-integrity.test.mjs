@@ -113,7 +113,7 @@ function baseAppData(overrides = {}) {
   };
 
   return {
-    schemaVersion: 49,
+    schemaVersion: 50,
     uiState: {},
     scenarios: [scenario],
     ...overrides.app
@@ -221,7 +221,7 @@ test('transaction save normalizes rule fields, preserves series metadata, and ma
   const scenario = (await DataStore.read()).scenarios[0];
   const [transaction] = scenario.transactions;
 
-  assert.equal(transaction.id, 1);
+  assert.ok(Number.isSafeInteger(transaction.id) && transaction.id > 0);
   assert.equal(transaction.amount, 44.5);
   assert.equal(transaction.seriesRootId, 91);
   assert.equal(transaction.supersedesTransactionId, 90);
@@ -239,7 +239,7 @@ test('scenario duplication preserves plan data and clears generated projection r
   const duplicate = data.scenarios.find((scenario) => scenario.name === 'Duplicate Scenario');
 
   assert.ok(duplicate);
-  assert.equal(duplicate.id, 2);
+  assert.ok(Number.isSafeInteger(duplicate.id) && duplicate.id !== 1);
   assert.equal(duplicate.version, 2);
   assert.deepEqual(duplicate.lineage, {
     duplicatedFromScenarioId: 1,
@@ -338,7 +338,8 @@ test('account group manager rejects duplicate names and unknown memberships', as
     /Unknown account group/
   );
 
-  await ScenarioManager.setAccountGroupMemberships(1, 2, [1]);
+  const createdGroup = (await DataStore.read()).scenarios[0].accountGroups[0];
+  await ScenarioManager.setAccountGroupMemberships(1, 2, [createdGroup.id]);
   const [group] = (await DataStore.read()).scenarios[0].accountGroups;
   assert.deepEqual(group.accountIds.sort((a, b) => a - b), [1, 2]);
 });

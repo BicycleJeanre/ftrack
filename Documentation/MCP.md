@@ -159,10 +159,12 @@ control.
 ## Conflicts, retries and recovery
 
 Proposals expire after ten minutes and belong to the paired app session.
-The financial workspace revision must still match when applying. Changes in
-the UI, cloud sync, or another agent can invalidate a proposal; prepare again
-instead of overwriting newer work. UI filter/navigation changes alone do not
-invalidate it.
+Apply uses a three-way field merge with the proposal's base snapshot. Unrelated
+UI, cloud, or other-agent edits are retained. Competing edits to the same field
+use the latest tracked timestamp; `mergeDecisions` in the receipt identifies
+which side won. Review those decisions when an agent value was superseded.
+Missing history, legacy identity collisions or invalid combined data still
+require review/preparation again. UI filter/navigation state stays local.
 
 Use the same `requestId` only for an exact prepare retry. After an uncertain
 apply, retry the **same proposalId**; do not create a new batch that could

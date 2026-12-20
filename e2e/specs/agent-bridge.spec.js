@@ -55,7 +55,30 @@ test.describe('Local MCP app bridge', () => {
       { operation: 'reminder.create', args: [before.id, { note: 'Newer change' }] }
     ] });
     await broker.call('ftrack_apply', { proposalId: newer.proposalId, approved: true });
-    await expect(broker.call('ftrack_apply', { proposalId: stale.proposalId, approved: true })).rejects.toThrow('Workspace changed');
+    const concurrent = await broker.call('ftrack_apply', { proposalId: stale.proposalId, approved: true });
+    expect(concurrent.applied).toBe(true);
+    const concurrentReminders = (await currentScenario(page)).reviewReminders;
+    expect(concurrentReminders.filter(row => row.note === 'Agent review note')).toHaveLength(2);
+    expect(concurrentReminders.some(row => row.note === 'Newer change')).toBe(true);
+    const accountEdit = await broker.call('ftrack_prepare', { requestId: 'field-merge', operations: [
+      { operation: 'account.update', args: [before.id, 1, { description: 'Agent field retained' }] }
+    ] });
+    await page.evaluate(async id => {
+      const accounts = await import('/js/app/managers/account-manager.js');
+      await accounts.update(id, 1, { name: 'Web field retained' });
+    }, before.id);
+    await broker.call('ftrack_apply', { proposalId: accountEdit.proposalId, approved: true });
+    expect((await currentScenario(page)).accounts.find(row => row.id === 1)).toMatchObject({ name: 'Web field retained', description: 'Agent field retained' });
+    const overlapping = await broker.call('ftrack_prepare', { requestId: 'latest-field', operations: [
+      { operation: 'account.update', args: [before.id, 1, { name: 'Older prepared name' }] }
+    ] });
+    await page.evaluate(async id => {
+      const accounts = await import('/js/app/managers/account-manager.js');
+      await accounts.update(id, 1, { name: 'Latest web name' });
+    }, before.id);
+    const latest = await broker.call('ftrack_apply', { proposalId: overlapping.proposalId, approved: true });
+    expect(latest.mergeDecisions.some(row => row.winner === 'local')).toBe(true);
+    expect((await currentScenario(page)).accounts.find(row => row.id === 1).name).toBe('Latest web name');
     const invalid = await broker.call('ftrack_prepare', { requestId: 'bad-validation', operations: [
       { operation: 'account.update', args: [before.id, 1, { startingBalance: 'invalid' }] }
     ] });

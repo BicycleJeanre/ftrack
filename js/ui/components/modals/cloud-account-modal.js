@@ -1,4 +1,4 @@
-import { downloadAppData } from '../../../app/services/export-service.js';
+import { downloadAppData, downloadJsonData } from '../../../app/services/export-service.js';
 import {
   createCloudAccount,
   getCloudSyncState,
@@ -10,7 +10,7 @@ import {
   signOutOfCloud,
   subscribeCloudSync,
   syncNow
-} from '../../../app/services/cloud-sync-coordinator.js?v=workshop-recovery-1';
+} from '../../../app/services/cloud-sync-coordinator.js?v=field-sync-2';
 import { confirmDialog, notifyError, notifySuccess } from '../../../shared/notifications.js';
 import { createModal } from './modal-factory.js';
 
@@ -175,14 +175,18 @@ export function openCloudAccountModal() {
         const conflict = document.createElement('div');
         conflict.className = 'cloud-account-conflict';
         conflict.innerHTML = `
-          <strong>Choose which complete workspace to keep</strong>
-          <p>Export a backup first if you need to preserve both versions. FTrack will not merge or overwrite them automatically.</p>
+          <strong>Some changes need review</strong>
+          <p>Tracked changes normally merge field by field, using the latest timestamp for the same field. This combination has no safe automatic merge (for example, missing history or failed validation). Both versions remain available. Export a backup before choosing a whole workspace.</p>
           <div class="cloud-account-actions">
+            <button type="button" class="modal-periodic-button modal-periodic-cancel" data-action="merge">Retry merge</button>
             <button type="button" class="modal-periodic-button modal-periodic-cancel" data-action="backup">Export this device</button>
             <button type="button" class="modal-periodic-button modal-periodic-cancel" data-action="cloud">Use cloud version</button>
             <button type="button" class="modal-periodic-button modal-periodic-save" data-action="local">Keep this device</button>
           </div>
         `;
+        conflict.querySelector('[data-action="merge"]').addEventListener('click', async () => {
+          try { await resolveCloudConflict('merge'); } catch (error) { notifyError(error.message); }
+        });
         conflict.querySelector('[data-action="backup"]').addEventListener('click', () => void downloadAppData());
         conflict.querySelector('[data-action="cloud"]').addEventListener('click', async () => {
           if (!await confirmDialog('Replace this device data with the validated cloud workspace? Export a backup first if needed.')) return;
@@ -203,6 +207,17 @@ export function openCloudAccountModal() {
         <button type="button" class="modal-periodic-button modal-periodic-cancel" data-action="signout">Sign out</button>
       `;
       actions.querySelector('[data-action="backup"]').addEventListener('click', () => void downloadAppData());
+      if (localStorage.getItem('ftrack:cloud-merge-recovery:v1')) {
+        const recovery = document.createElement('button'); recovery.type = 'button';
+        recovery.className = 'modal-periodic-button modal-periodic-cancel'; recovery.textContent = 'Export pre-merge backup';
+        recovery.addEventListener('click', () => {
+          try {
+            const saved = JSON.parse(localStorage.getItem('ftrack:cloud-merge-recovery:v1'));
+            downloadJsonData(saved.data, 'ftrack-before-cloud-merge.json');
+          } catch (error) { notifyError(error.message); }
+        });
+        actions.append(recovery);
+      }
       actions.querySelector('[data-action="sync"]').addEventListener('click', async () => {
         try { await syncNow(); } catch (error) { notifyError(error.message); }
       });

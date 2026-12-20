@@ -968,7 +968,6 @@ function buildOccurrenceEditor({
   }
 
   const lineItemRows = [];
-  let nextLineItemId = 1;
   const collectLineItems = () => lineItemRows.flatMap((line) => {
     const amount = Math.abs(Number(line.amount.value || 0));
     if (!Number.isFinite(amount) || amount <= 0) return [];
@@ -1003,7 +1002,7 @@ function buildOccurrenceEditor({
   const addLineItem = (item = {}) => {
     const row = document.createElement('div');
     row.className = 'plan-actuals-line-item';
-    const id = String(item.id || `line-${Date.now()}-${nextLineItemId++}`);
+    const id = String(item.id || `line-${crypto.randomUUID()}`);
     const lineDate = document.createElement('input');
     lineDate.type = 'date';
     lineDate.className = 'grid-summary-input plan-actuals-line-item-date';
@@ -1167,6 +1166,19 @@ function buildOccurrenceEditor({
         amount: selectedStatus === 'actual' && paymentComplete.checked ? actualAmount : plannedAmount
       };
       delete promotionRuleUpdates.recurrence;
+      if (occurrence && !isVariant) {
+        const original = { ...occurrence,
+          plannedDate: selectedStatus === 'actual' ? occurrence.plannedDate || null : occurrence.plannedDate || occurrence.scheduledDate,
+          description: occurrence.description || '', lineItems: occurrence.lineItems || [] };
+        for (const key of Object.keys(occurrenceUpdates)) {
+          if (JSON.stringify(occurrenceUpdates[key] ?? null) === JSON.stringify(original[key] ?? null)) {
+            delete occurrenceUpdates[key];
+            if (key !== 'plannedDate' && !(key === 'plannedAmount' && existingStatus === 'actual' && plannedAmount === 0 && actualAmount !== occurrence.actualAmount)) {
+              delete ruleUpdates[key === 'plannedAmount' ? 'amount' : key];
+            }
+          }
+        }
+      }
 
       if (isVariant) {
         const result = isNew
@@ -1239,12 +1251,17 @@ function buildOccurrenceEditor({
             );
           }
           if (selectedStatus === 'actual') {
-            await OccurrenceManager.updateActualOccurrence(scenarioId, key, {
+            const actualUpdates = {
               ...occurrenceUpdates,
               actualAmount,
               paymentComplete: paymentComplete.checked,
               actualDate: dateInput.value || occurrence.actualDate || occurrence.scheduledDate
-            });
+            };
+            for (const key of ['actualAmount', 'actualDate', 'paymentComplete']) {
+              const before = key === 'paymentComplete' ? occurrence.paymentComplete !== false : occurrence[key];
+              if (actualUpdates[key] === before) delete actualUpdates[key];
+            }
+            await OccurrenceManager.updateActualOccurrence(scenarioId, key, actualUpdates);
           } else {
             await OccurrenceManager.restoreActualToPlanned(
               scenarioId,

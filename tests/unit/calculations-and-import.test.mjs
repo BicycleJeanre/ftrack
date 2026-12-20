@@ -62,7 +62,7 @@ function isoDates(dates) {
 
 function baseAppData(name = 'Seed') {
   return {
-    schemaVersion: 49,
+    schemaVersion: 50,
     uiState: {
       lastWorkflowId: 'general',
       lastScenarioId: 1,
@@ -312,7 +312,9 @@ test('import replaces and merges app data while preserving current selection on 
   await DataService.importAppData(JSON.stringify(baseAppData('Merged Scenario')), true);
   data = await DataStore.read();
   assert.equal(data.scenarios.length, 2);
-  assert.deepEqual(data.scenarios.map((scenario) => scenario.id), [1, 2]);
+  assert.equal(data.scenarios[0].id, 1);
+  assert.equal(data.scenarios.length, 2);
+  assert.ok(Number.isSafeInteger(data.scenarios[1].id) && data.scenarios[1].id !== 1);
   assert.equal(data.scenarios[1].name, 'Merged Scenario');
   assert.equal(data.uiState.lastScenarioId, null);
 });
@@ -387,11 +389,11 @@ test('legacy migration applies projection date-policy normalization before persi
 test('import rejects malformed and structurally invalid app data', async () => {
   await assert.rejects(() => DataService.importAppData('not json', false), /not valid JSON|Unexpected token/);
   await assert.rejects(
-    () => DataService.importAppData(JSON.stringify({ schemaVersion: 49, uiState: {} }), false),
+    () => DataService.importAppData(JSON.stringify({ schemaVersion: 50, uiState: {} }), false),
     /missing scenarios array/
   );
   await assert.rejects(
-    () => DataService.importAppData(JSON.stringify({ schemaVersion: 49, scenarios: [] }), false),
+    () => DataService.importAppData(JSON.stringify({ schemaVersion: 50, scenarios: [] }), false),
     /missing uiState object/
   );
 });

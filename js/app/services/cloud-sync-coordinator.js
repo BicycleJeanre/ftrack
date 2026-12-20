@@ -1,5 +1,7 @@
 import * as DataStore from './storage-service.js';
 import { downloadJsonData } from './export-service.js';
+import { mergeWorkspaces, sameSyncedContent, stampWorkspaceChanges } from '../../shared/workspace-merge.js';
+import { validateAppData } from './validation-service.js';
 import {
   classifyCloudReconciliation,
   decodeCloudSnapshot,
@@ -43,6 +45,12 @@ let syncTimer = null;
 let syncPromise = null;
 let activeUid = null;
 let suppressRemoteRevision = null;
+let cloudQueue = Promise.resolve();
+function serializedCloud(task) {
+  const result = cloudQueue.catch(() => undefined).then(task);
+  cloudQueue = result.catch(() => undefined);
+  return result;
+}
 
 function readMeta() {
   try {
@@ -114,7 +122,19 @@ function friendlyError(error) {
 
 async function localSnapshot() {
   const data = await DataStore.read();
-  return { ...await encodeCloudSnapshot(data), scenarioCount: data.scenarios.length };
+  return { ...await encodeCloudSnapshot(data), scenarioCount: data.scenarios.length, data };
+}
+
+async function recordSyncedRevision(uid, patch, remoteData) {
+  let pending = false;
+  await DataStore.transaction(current => {
+    if (activeUid !== uid) throw new Error('The signed-in account changed.');
+    pending = !sameSyncedContent(current, remoteData);
+    writeAccountMeta(uid, patch);
+    writeMeta({ pending });
+    return current;
+  }, { source: 'cloud', skipUnchanged: true });
+  return pending;
 }
 
 async function applyRemoteManifest(manifest, { allowScenarioRemoval = false } = {}) {
@@ -122,37 +142,66 @@ async function applyRemoteManifest(manifest, { allowScenarioRemoval = false } = 
   const uid = activeUid;
   const remote = await loadWorkspaceRevision(uid, WORKSPACE_ID, manifest.activeRevision);
   const data = await decodeCloudSnapshot(remote.metadata, remote.chunks);
+  const accountMeta = readAccountMeta(uid);
+  let base = null, pending = false, mergedCount = 0;
+  if (!allowScenarioRemoval && accountMeta.lastSyncedRevision && accountMeta.lastSyncedRevision !== manifest.activeRevision) {
+    try {
+      const original = await loadWorkspaceRevision(uid, WORKSPACE_ID, accountMeta.lastSyncedRevision);
+      base = await decodeCloudSnapshot(original.metadata, original.chunks);
+    } catch (error) {
+      setState({ phase: 'conflict', pending: true, conflict: { manifest },
+        error: 'The common sync history could not be loaded. Both versions are retained. Retry the merge when online, or review the versions.' });
+      return;
+    }
+  }
   try {
     await DataStore.transaction(current => {
       if (activeUid !== uid) throw new Error('The signed-in account changed.');
-      if (!allowScenarioRemoval && (readMeta().pending || scenariosMissingFrom(data, current).length)) {
+      let next = { ...data, uiState: current.uiState };
+      if (allowScenarioRemoval) {
+        localStorage.setItem('ftrack:cloud-merge-recovery:v1', JSON.stringify({ createdAt: new Date().toISOString(), data: current }));
+        next = stampWorkspaceChanges(current, next, installationId()).data;
+      } else if (base) {
+        const merged = mergeWorkspaces(base, current, data);
+        next = merged.data; mergedCount = merged.decisions.length;
+        const validation = validateAppData(next);
+        if (!validation.isValid) {
+          const error = new Error('The combined changes do not pass validation. Both versions are retained for review.');
+          error.name = 'CloudDestructiveDownloadError'; throw error;
+        }
+        if (!sameSyncedContent(current, base) && !sameSyncedContent(next, current)) {
+          localStorage.setItem('ftrack:cloud-merge-recovery:v1', JSON.stringify({ createdAt: new Date().toISOString(), data: current }));
+        }
+        pending = !sameSyncedContent(next, data);
+      } else if (!allowScenarioRemoval && (readMeta().pending || scenariosMissingFrom(data, current).length)) {
         const error = new Error('The cloud workspace differs from this device and could replace local scenarios or edits. Review the versions before continuing.');
         error.name = 'CloudDestructiveDownloadError';
         throw error;
       }
-      return data;
+      return next;
     }, { source: 'cloud' });
   } catch (error) {
-    if (error.name !== 'CloudDestructiveDownloadError') throw error;
+    if (!['CloudDestructiveDownloadError', 'UntrackedSyncConflictError', 'EntityIdCollisionError'].includes(error.name)) throw error;
     setState({ phase: 'conflict', pending: Boolean(readMeta().pending), conflict: { manifest }, error: error.message });
     return;
   }
   suppressRemoteRevision = manifest.activeRevision;
-  writeAccountMeta(uid, {
+  pending = await recordSyncedRevision(uid, {
     lastSyncedRevision: manifest.activeRevision,
     lastSyncedHash: manifest.sha256,
     lastSyncedScenarioCount: data.scenarios.length,
     lastSyncedAt: new Date().toISOString()
-  });
-  writeMeta({ pending: false });
+  }, data);
   setState({
     phase: 'synced',
-    pending: false,
+    pending,
     conflict: null,
     error: null,
-    lastSyncedAt: readAccountMeta(activeUid).lastSyncedAt
+    lastSyncedAt: readAccountMeta(activeUid).lastSyncedAt,
+    lastMerge: { resolvedFields: mergedCount, at: new Date().toISOString() }
   });
   document.dispatchEvent(new CustomEvent('ftrack:cloudDataApplied'));
+  if (pending) queueSync();
 }
 
 async function publishLocal({ expectedRevision, conflictOverride = false } = {}) {
@@ -165,7 +214,8 @@ async function publishLocal({ expectedRevision, conflictOverride = false } = {})
   if (state.phase === 'conflict' && !conflictOverride) return;
 
   setState({ phase: 'saving', pending: true, error: null });
-  const accountMeta = readAccountMeta(activeUid);
+  const uid = activeUid;
+  const accountMeta = readAccountMeta(uid);
   try {
     const snapshot = await localSnapshot();
     if (!conflictOverride && !snapshot.scenarioCount && accountMeta.lastSyncedRevision && accountMeta.lastSyncedScenarioCount !== 0 &&
@@ -184,26 +234,24 @@ async function publishLocal({ expectedRevision, conflictOverride = false } = {})
       snapshot,
       writerId: installationId()
     });
+    if (activeUid !== uid) return;
     suppressRemoteRevision = revisionId;
     const lastSyncedAt = new Date().toISOString();
-    writeAccountMeta(activeUid, {
+    const pending = await recordSyncedRevision(uid, {
       lastSyncedRevision: revisionId,
       lastSyncedHash: snapshot.sha256,
       lastSyncedScenarioCount: snapshot.scenarioCount,
       lastSyncedAt
-    });
-    writeMeta({ pending: false });
-    setState({ phase: 'synced', pending: false, conflict: null, error: null, lastSyncedAt });
+    }, snapshot.data);
+    // A local/agent edit may have committed while this snapshot was uploading.
+    setState({ phase: 'synced', pending, conflict: null, error: null, lastSyncedAt });
+    if (pending) queueSync();
   } catch (error) {
+    if (activeUid !== uid) return;
     if (error?.name === 'CloudRevisionConflictError') {
       const manifest = await getWorkspaceManifest(activeUid, WORKSPACE_ID);
       writeMeta({ pending: true });
-      setState({
-        phase: 'conflict',
-        pending: true,
-        conflict: { manifest },
-        error: 'This workspace changed on another device. Choose which version to keep.'
-      });
+      await applyRemoteManifest(manifest);
       return;
     }
     writeMeta({ pending: true });
@@ -221,22 +269,15 @@ function queueSync() {
 
 async function handleManifestChanged(manifest) {
   if (!activeUid || !manifest?.activeRevision) return;
+  const uid = activeUid;
+  manifest = await getWorkspaceManifest(uid, WORKSPACE_ID) || manifest;
+  if (activeUid !== uid) return;
   if (manifest.activeRevision === suppressRemoteRevision) {
     suppressRemoteRevision = null;
     return;
   }
-  const meta = readMeta();
   const accountMeta = readAccountMeta(activeUid);
   if (manifest.activeRevision === accountMeta.lastSyncedRevision) return;
-  if (meta.pending || state.phase === 'saving') {
-    setState({
-      phase: 'conflict',
-      pending: true,
-      conflict: { manifest },
-      error: 'This workspace changed on another device while local changes were waiting.'
-    });
-    return;
-  }
   try {
     setState({ phase: 'connecting', error: null });
     await applyRemoteManifest(manifest);
@@ -250,7 +291,7 @@ async function beginManifestObservation(uid) {
   manifestUnsubscribe = await observeWorkspaceManifest(
     uid,
     WORKSPACE_ID,
-    (manifest) => void handleManifestChanged(manifest),
+    (manifest) => { void serializedCloud(() => handleManifestChanged(manifest)).catch(error => setState({ phase: 'error', error: friendlyError(error) })); },
     (error) => setState({ phase: 'error', error: friendlyError(error) })
   );
 }
@@ -284,25 +325,25 @@ async function reconcileSignedInUser(user) {
     });
 
     if (action === 'already-synced') {
-      writeAccountMeta(user.uid, {
+      let baseline = local.data;
+      if (local.sha256 !== manifest.sha256) {
+        const saved = await loadWorkspaceRevision(user.uid, WORKSPACE_ID, manifest.activeRevision);
+        baseline = await decodeCloudSnapshot(saved.metadata, saved.chunks);
+      }
+      const pending = await recordSyncedRevision(user.uid, {
         lastSyncedRevision: manifest.activeRevision,
         lastSyncedHash: manifest.sha256,
         ...(local.sha256 === manifest.sha256 ? { lastSyncedScenarioCount: local.scenarioCount } : {}),
         lastSyncedAt: accountMeta.lastSyncedAt || new Date().toISOString()
-      });
-      writeMeta({ pending: false });
-      setState({ phase: 'synced', pending: false, error: null, lastSyncedAt: readAccountMeta(user.uid).lastSyncedAt });
+      }, baseline);
+      setState({ phase: 'synced', pending, error: null, lastSyncedAt: readAccountMeta(user.uid).lastSyncedAt });
+      if (pending) queueSync();
     } else if (action === 'download-remote') {
       await applyRemoteManifest(manifest);
     } else if (action === 'upload-local' || action === 'publish-initial') {
       await publishLocal({ expectedRevision: manifest?.activeRevision || null });
     } else {
-      setState({
-        phase: 'conflict',
-        pending: true,
-        conflict: { manifest },
-        error: 'Both this device and the cloud contain data. Review which version to keep.'
-      });
+      await applyRemoteManifest(manifest);
     }
     await beginManifestObservation(user.uid);
   } catch (error) {
@@ -326,7 +367,7 @@ async function handleAuthChanged(user) {
     });
     return;
   }
-  await reconcileSignedInUser(user);
+  await serializedCloud(async () => { if (activeUid === user.uid) await reconcileSignedInUser(user); });
 }
 
 export async function initializeCloudSync() {
@@ -335,7 +376,7 @@ export async function initializeCloudSync() {
   installationId();
 
   DataStore.subscribeToCommits((commit) => {
-    if (commit?.source === 'cloud') return;
+    if (commit?.source === 'cloud' || commit?.financialChanged === false) return;
     writeMeta({ pending: true });
     setState({ pending: true });
     if (activeUid && state.phase !== 'conflict') queueSync();
@@ -345,6 +386,11 @@ export async function initializeCloudSync() {
   });
   window.addEventListener('offline', () => {
     if (activeUid) setState({ phase: 'offline', error: null });
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === DataStore.STORAGE_KEY && activeUid) {
+      writeMeta({ pending: true }); setState({ pending: true }); queueSync();
+    }
   });
 
   if (!isFirebaseConfigured()) {
@@ -374,7 +420,7 @@ export function getCloudSyncState() {
 export async function syncNow() {
   if (!activeUid || state.phase === 'conflict') return;
   if (syncPromise) return syncPromise;
-  syncPromise = publishLocal().finally(() => { syncPromise = null; });
+  syncPromise = serializedCloud(() => publishLocal()).finally(() => { syncPromise = null; });
   return syncPromise;
 }
 
@@ -412,13 +458,31 @@ export async function signOutOfCloud() {
 
 export async function resolveCloudConflict(choice) {
   if (!activeUid || state.phase !== 'conflict') return;
+  const uid = activeUid;
+  if (choice === 'merge') {
+    return serializedCloud(async () => {
+      const manifest = await getWorkspaceManifest(uid, WORKSPACE_ID);
+      if (activeUid !== uid) throw new Error('The signed-in account changed.');
+      await applyRemoteManifest(manifest);
+    });
+  }
   if (choice === 'cloud') {
-    const manifest = state.conflict?.manifest || await getWorkspaceManifest(activeUid, WORKSPACE_ID);
+    const manifest = state.conflict?.manifest || await getWorkspaceManifest(uid, WORKSPACE_ID);
+    if (activeUid !== uid) throw new Error('The signed-in account changed.');
     await applyRemoteManifest(manifest, { allowScenarioRemoval: true });
     return;
   }
   if (choice === 'local') {
-    const manifest = await getWorkspaceManifest(activeUid, WORKSPACE_ID);
+    const manifest = await getWorkspaceManifest(uid, WORKSPACE_ID);
+    if (manifest?.activeRevision) {
+      const cloud = await loadWorkspaceRevision(uid, WORKSPACE_ID, manifest.activeRevision);
+      const remote = await decodeCloudSnapshot(cloud.metadata, cloud.chunks);
+      await DataStore.transaction(current => {
+        if (activeUid !== uid) throw new Error('The signed-in account changed.');
+        return stampWorkspaceChanges(remote, current, installationId()).data;
+      });
+    }
+    if (activeUid !== uid) throw new Error('The signed-in account changed.');
     await publishLocal({
       expectedRevision: manifest?.activeRevision || null,
       conflictOverride: true
