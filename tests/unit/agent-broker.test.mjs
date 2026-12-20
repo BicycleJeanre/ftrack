@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createAgentBroker, getAgentRuntimeDirectory } from '../../scripts/lib/ftrack-agent-broker.mjs';
+import { createAgentBroker, createPairingStore, getAgentRuntimeDirectory } from '../../scripts/lib/ftrack-agent-broker.mjs';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 test('broker credentials have the same runtime path under sanitized MCP subprocess environments', () => {
   const script = 'import {getAgentRuntimeDirectory} from ' +
@@ -10,6 +13,50 @@ test('broker credentials have the same runtime path under sanitized MCP subproce
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'TMPDIR'));
   const child = execFileSync(process.execPath, ['--input-type=module', '-e', script], { env, encoding: 'utf8' }).trim();
   assert.equal(child, getAgentRuntimeDirectory());
+});
+
+test('six-month browser pairing survives released leases and helper restarts, then expires or revokes', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'ftrack-pairing-test-'));
+  const port = 18766, origin = 'http://localhost:8000';
+  let clock = Date.UTC(2026, 0, 15), broker;
+  const start = async () => {
+    const store = await createPairingStore(directory);
+    broker = createAgentBroker({ port, origins: [origin], savedPairing: store.pairing,
+      persistPairing: store.save, now: () => clock });
+    await new Promise(resolve => broker.server.listen(port, '127.0.0.1', resolve));
+  };
+  const stop = () => new Promise(resolve => { broker.server.once('close', resolve); broker.close(); });
+  const send = (route, token, pageId = 'first', source = origin) => fetch(`http://127.0.0.1:${port}${route}`, {
+    method: 'POST', headers: { Origin: source, 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ pageId })
+  });
+  const pair = async () => {
+    const status = await broker.call('ftrack_status');
+    return (await fetch(`http://127.0.0.1:${port}/pair`, { method: 'POST', headers: { Origin: origin },
+      body: JSON.stringify({ code: status.pairingCode }) })).json();
+  };
+  try {
+    await start();
+    const paired = await pair();
+    assert.equal(paired.expiresAt, Date.UTC(2026, 6, 15));
+    assert.equal((await stat(path.join(directory, 'browser-pairing.json'))).mode & 0o077, 0);
+    assert.equal((await send('/poll', paired.token)).status, 200);
+    assert.equal((await send('/poll', paired.token, 'other')).status, 409);
+    assert.equal((await send('/release', paired.token)).status, 200);
+    assert.equal((await send('/poll', paired.token, 'reloaded')).status, 200);
+    assert.equal((await send('/poll', paired.token, 'other', 'https://evil.example')).status, 403);
+    await stop();
+    clock = Date.UTC(2026, 6, 14);
+    await start();
+    assert.equal((await send('/poll', paired.token, 'after-restart')).status, 200);
+    clock = paired.expiresAt;
+    assert.equal((await send('/poll', paired.token, 'after-restart')).status, 401);
+    const replacement = await pair();
+    assert.notEqual(replacement.token, paired.token);
+    assert.equal((await send('/disconnect', replacement.token)).status, 200);
+    await stop(); await start();
+    assert.equal((await send('/poll', replacement.token)).status, 401);
+  } finally { if (broker?.server.listening) await stop(); await rm(directory, { recursive: true, force: true }); }
 });
 
 test('broker binds loopback, rejects hostile origins, pairs one tab, and requires separate agent credentials', async () => {

@@ -39,7 +39,23 @@ The helper normally starts automatically when Codex starts its MCP connection.
 For several Codex sessions, first run `npm run mcp:bridge` in a terminal and
 leave it running. MCP processes reuse that broker. Otherwise, closing the
 first MCP process closes its broker, and other sessions must reconnect.
-Reloading/closing FTrack revokes the browser connection; pair again afterward.
+The remembered browser pairing survives page reloads, closing/reopening FTrack,
+and helper restarts for six calendar months from pairing. The helper must still
+be running for tools to work; the app retries automatically while it is offline.
+Only one tab owns the active connection at a time. Closing a tab releases its
+lease without forgetting the pairing; if the browser cannot send that release,
+the next tab can take over after the 25-second lease timeout.
+
+The dialog displays the pairing expiry date. **Disconnect** forgets and revokes
+the remembered pairing; clearing browser storage also removes the browser's
+copy. Pair again after expiry or revocation. Pairings are specific to the browser
+profile and origin, not synced through Firebase or exported with financial data.
+**Allow agent changes** resets after each reload or connection interruption;
+reads and preparation resume automatically, while writes still need that switch
+and an explicitly approved proposal. Pending proposals do not survive reloads.
+
+When upgrading from the old per-page helper, restart the local helper and pair
+once with the updated frontend. Old in-memory pairings cannot be recovered.
 The web browser frontend is supported; direct Electron `file://` pairing is
 intentionally not enabled.
 
@@ -182,6 +198,10 @@ Agent credentials (not financial data) are in owner-only
 `/tmp/ftrack-mcp-<uid>/connection.json` (`%USERPROFILE%/.ftrack-mcp` on Windows).
 The path deliberately does not depend on a client's TMPDIR. These are not
 repository files.
+The remembered browser credential and expiry are stored separately in
+owner-only `~/.ftrack-mcp/browser-pairing.json`, so a helper restart or temporary
+runtime-directory cleanup does not force another pairing. The browser keeps
+its copy in local storage. Neither location contains financial workspace data.
 If the port is occupied by an unrelated service, stop and choose an explicit
 port change in the helper, app endpoint and CSP together; do not kill the
 other service or silently attach to it.
@@ -192,6 +212,20 @@ If pairing fails, check the helper process, browser local-network permission,
 allowed origin and old tab ownership. Disconnect from the old tab before
 pairing another. Closing a dialog does not disconnect; the toolbar continues
 to indicate a connected agent.
+
+## Persistent connection implementation handoff
+
+Implemented on `codex/persistent-agent-connections`, based on production main
+at `cbd88ab`, in the existing `/Users/jay/gr/ftrack` checkout. This change is
+pending production promotion; it does not change the financial schema or
+Firebase rules. The existing origin checks, separate agent credentials,
+single-page lease, proposal validation and explicit write approvals remain.
+The checkout is retained for testing and the next authorized release; no linked
+worktree was created and the unrelated spreadsheet is untouched.
+Validation: 279 unit tests passed (one existing Firebase emulator test skipped),
+both browser bridge tests passed, and build smoke passed. Tests cover remembered
+reloads, helper interruptions, restart recovery, expiry, revocation and single-tab
+ownership using synthetic data and isolated brokers.
 
 Protocol implementation uses the official MCP SDK and stdio transport:
 [MCP SDK server guide](https://ts.sdk.modelcontextprotocol.io/server).

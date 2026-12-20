@@ -6,10 +6,12 @@ import { agentCatalog } from '../../shared/agent-command-catalog.mjs';
 const ENDPOINT = 'http://127.0.0.1:17865';
 const BACKUP_KEY = 'ftrack:agent-recovery:v1';
 const RECEIPTS_KEY = 'ftrack:agent-receipts:v1';
+const PAIRING_KEY = 'ftrack:agent-pairing:v1';
 const proposals = new Map();
 const requests = new Map();
 const listeners = new Set();
 let token = null, connected = false, allowWrites = false, running = false, generation = 0;
+let pairingExpiresAt = 0;
 let activeWorker = null, cancelWorker = null;
 const pageId = crypto.randomUUID();
 const state = { message: 'Disconnected' };
@@ -17,7 +19,7 @@ const notify = message => {
   state.message = message;
   for (const listener of listeners) listener();
 };
-export function getAgentConnectionState() { return { connected, allowWrites, ...state }; }
+export function getAgentConnectionState() { return { connected, allowWrites, pairingExpiresAt, ...state }; }
 export function subscribeAgentConnection(listener) { listeners.add(listener); return () => listeners.delete(listener); }
 
 export async function agentWorkspaceRevision(data) {
@@ -33,8 +35,12 @@ async function post(route, body, signal) {
     body: JSON.stringify({ ...body, pageId }), signal: signal || AbortSignal.timeout(10_000)
   });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error || 'Local helper request failed.');
+  if (!response.ok) { const error = new Error(value.error || 'Local helper request failed.'); error.status = response.status; throw error; }
   return value;
+}
+function forgetPairing() {
+  token = null; pairingExpiresAt = 0;
+  localStorage.removeItem(PAIRING_KEY);
 }
 function isolated(workspace, request) {
   return new Promise((resolve, reject) => {
@@ -127,8 +133,15 @@ async function poll(ticket) {
   if (running) return;
   running = true;
   try {
-    while (connected && ticket === generation) {
+    while (token && ticket === generation) {
+      if (pairingExpiresAt <= Date.now()) {
+        connected = allowWrites = false;
+        forgetPairing(); notify('Remembered pairing expired. Pair again for another six months.'); break;
+      }
+      try {
       const { job } = await post('/poll', {});
+      if (ticket !== generation) break;
+      if (!connected) { connected = true; notify('Connected · Read and prepare only'); }
       if (job) {
         notify('Agent: ' + job.tool);
         let result, error;
@@ -145,16 +158,39 @@ async function poll(ticket) {
         notify(error ? 'Agent request rejected: ' + error : 'Connected · Last request: ' + job.tool);
       }
       await new Promise(resolve => setTimeout(resolve, 500));
+      } catch (error) {
+        if (ticket !== generation) break;
+        connected = allowWrites = false;
+        cancelWorker?.();
+        if (error.status === 401) {
+          forgetPairing();
+          notify('Pairing expired or was revoked. Pair again using the helper code.');
+          break;
+        }
+        notify(error.status === 409 ? 'Another FTrack tab owns the connection. Waiting for it to close.'
+          : 'Local helper unavailable. Remembered pairing will reconnect automatically.');
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
     }
-  } catch (error) {
-    connected = allowWrites = false;
-    notify(error.message + ' Reconnect using the helper pairing code.');
   } finally { running = false; }
 }
 export async function connectAgentBridge(code) {
   if (running || connected) throw new Error('Disconnect the current agent connection first.');
   const paired = await post('/pair', { code: code.trim() });
+  if (!Number.isFinite(paired.expiresAt) || paired.expiresAt <= Date.now()) {
+    token = paired.token;
+    try { await post('/disconnect', {}); } catch (_) { /* old helper */ }
+    token = null;
+    throw new Error('Restart the updated local MCP helper to enable six-month pairings.');
+  }
   token = paired.token;
+  pairingExpiresAt = paired.expiresAt;
+  try { localStorage.setItem(PAIRING_KEY, JSON.stringify({ token, expiresAt: pairingExpiresAt })); }
+  catch (error) {
+    try { await post('/disconnect', {}); } catch (_) { /* cannot retain this pairing */ }
+    token = null; pairingExpiresAt = 0;
+    throw new Error('Browser storage is unavailable; the agent pairing could not be remembered.');
+  }
   connected = true;
   allowWrites = false;
   notify('Connected · Read and prepare only');
@@ -165,7 +201,7 @@ export async function disconnectAgentBridge() {
   generation++;
   cancelWorker?.();
   try { await post('/disconnect', {}); } catch (_) { /* already disconnected */ }
-  token = null;
+  forgetPairing();
   proposals.clear();
   requests.clear();
   notify('Disconnected');
@@ -174,7 +210,7 @@ export function openAgentConnectionDialog() {
   const { modal, close } = createModal({ contentClass: 'agent-connection-dialog' });
   const make = (tag, text) => { const element = document.createElement(tag); element.textContent = text; return element; };
   modal.append(make('h2', 'Agent connection'),
-    make('p', 'Start the local FTrack MCP helper. Ask Codex for ftrack_status, then paste its pairing code here. Only pair with an agent you trust: it can read financial data in this tab.'));
+    make('p', 'Pair once for six months. Reloading the page or restarting the local helper reconnects automatically. Start the helper, ask Codex for ftrack_status, and paste its pairing code here. Only pair with an agent you trust: it can read financial data in this tab.'));
   const status = make('p', '');
   status.setAttribute('role', 'status');
   const codeLabel = make('label', 'Pairing code ');
@@ -211,20 +247,41 @@ export function openAgentConnectionDialog() {
   });
   action('Close', close);
   const render = () => {
-    status.textContent = state.message;
+    status.textContent = state.message + (pairingExpiresAt ? ` · Pairing remembered until ${new Date(pairingExpiresAt).toLocaleDateString()}` : '');
     write.checked = allowWrites; write.disabled = !connected;
-    connect.disabled = connected; disconnect.disabled = !connected;
+    connect.disabled = Boolean(token); disconnect.disabled = !token;
   };
   modal.append(status, codeLabel, writeLabel, buttons,
-    make('p', 'Every write requires a prepared, validated proposal. A local recovery snapshot is saved before applying. Disconnect revokes access. Rounding and payment timing are unchanged.'));
+    make('p', 'Every write requires a prepared, validated proposal. Changes must be enabled again after a page reload or connection interruption. A local recovery snapshot is saved before applying. Disconnect forgets and revokes the pairing.'));
   const unsubscribe = subscribeAgentConnection(render);
   const observer = new MutationObserver(() => { if (!modal.isConnected) { unsubscribe(); observer.disconnect(); } });
   observer.observe(document.body, { childList: true });
   render();
 }
 window.addEventListener('pagehide', () => {
+  connected = allowWrites = false;
+  generation++;
   activeWorker?.terminate();
-  if (token) void fetch(ENDPOINT + '/disconnect', { method: 'POST', keepalive: true,
+  if (token) void fetch(ENDPOINT + '/release', { method: 'POST', keepalive: true,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ pageId }) }).catch(() => {});
 });
+function restorePairing() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PAIRING_KEY) || 'null');
+    if (!saved) return;
+    if (typeof saved.token !== 'string' || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now()) {
+      forgetPairing(); return;
+    }
+    token = saved.token; pairingExpiresAt = saved.expiresAt;
+    notify('Reconnecting remembered agent pairing…');
+    void poll(++generation);
+  } catch (_) { notify('Unable to restore agent pairing from browser storage.'); }
+}
+window.addEventListener('pageshow', event => {
+  if (event.persisted) {
+    const resume = () => running ? setTimeout(resume, 100) : restorePairing();
+    resume();
+  }
+});
+restorePairing();

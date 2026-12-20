@@ -99,4 +99,38 @@ test.describe('Local MCP app bridge', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   });
+  test('remembers pairing through reloads, reconnects automatically, and only explicit disconnect forgets it', async ({ page }) => {
+    let helperOffline = false;
+    await page.route('http://127.0.0.1:17865/**', async route => {
+      if (helperOffline) return route.abort('connectionrefused');
+      const target = new URL(route.request().url()); target.port = String(brokerPort);
+      const response = await route.fetch({ url: target.href }); await route.fulfill({ response });
+    });
+    await gotoFTrack(page);
+    await page.getByRole('button', { name: 'Agent connection', exact: true }).click();
+    let dialog = page.locator('.agent-connection-dialog');
+    await dialog.getByLabel('Pairing code').fill((await broker.call('ftrack_status')).pairingCode);
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog.getByRole('status')).toContainText('Connected');
+    await dialog.getByLabel('Allow agent changes for this connection').check();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ftrack:agent-pairing:v1')));
+    expect(saved.expiresAt - Date.now()).toBeGreaterThan(180 * 86400000);
+    await page.reload();
+    await page.getByRole('button', { name: 'Agent connection', exact: true }).click();
+    dialog = page.locator('.agent-connection-dialog');
+    await expect(dialog.getByRole('status')).toContainText('Connected', { timeout: 35000 });
+    await expect(dialog.getByLabel('Allow agent changes for this connection')).not.toBeChecked();
+    expect((await broker.call('ftrack_read', { resource: 'scenarios' })).results.length).toBeGreaterThan(0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ftrack:agent-pairing:v1')))).toEqual(saved);
+    helperOffline = true;
+    await expect(dialog.getByRole('status')).toContainText('reconnect automatically');
+    helperOffline = false;
+    await expect(dialog.getByRole('status')).toContainText('Connected');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('ftrack:agent-pairing:v1')))).toEqual(saved);
+    await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Disconnected');
+    await page.reload();
+    expect(await page.evaluate(() => localStorage.getItem('ftrack:agent-pairing:v1'))).toBeNull();
+    expect((await broker.call('ftrack_status')).connected).toBe(false);
+  });
 });
