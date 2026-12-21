@@ -152,7 +152,7 @@ account/group and period filters, including All periods for the full scenario.
 Table and Cash flow (bars) remain available. Charts are read-only and show the
 same generated projection data; refresh stale projections before comparing.
 
-### Trend view implementation handoff (pending promotion)
+### Trend view implementation handoff (published)
 
 Implemented in the existing `/Users/jay/gr/ftrack` checkout on
 `codex/persistent-agent-connections`, continuing from `893a41f` so the pending
@@ -161,6 +161,9 @@ The shared SVG renderer and presentation-only aggregations do not change
 financial records, calculation rules, schema version or Firebase rules. The
 checkout is retained for testing and the next authorized promotion; no linked
 worktree or cleanup of user files was needed.
+These chart changes were published with the agent and schema-50 sync changes at
+application source `9f980f5`; GitHub Pages run `50751730447` succeeded and checked
+live chart files matched their tested source hashes.
 Validation: all 182 browser tests and 281 unit tests passed, with one existing
 Firebase emulator unit test skipped. Build smoke and workflow QC passed. The
 browser coverage includes line selection, reload persistence, phone layout,

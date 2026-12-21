@@ -219,8 +219,10 @@ to indicate a connected agent.
 
 Implemented on `codex/persistent-agent-connections`, based on production main
 at `cbd88ab`, in the existing `/Users/jay/gr/ftrack` checkout. This change is
-pending production promotion; it does not change the financial schema or
-Firebase rules. The existing origin checks, separate agent credentials,
+published to production in application source `9f980f5`, alongside schema-50
+field synchronization and trend views (Pages run `50751730447`). The pairing
+change itself does not change financial schema or Firebase rules. The existing
+origin checks, separate agent credentials,
 single-page lease, proposal validation and explicit write approvals remain.
 The checkout is retained for testing and the next authorized release; no linked
 worktree was created and the unrelated spreadsheet is untouched.

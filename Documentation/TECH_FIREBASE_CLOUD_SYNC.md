@@ -34,11 +34,21 @@ their stored bytes and original statement sources are not rewritten on download.
 
 ### Current production publication
 
-Pending on `codex/persistent-agent-connections`: schema-50 field-level merging,
-in addition to the six-month pairing and trend-view changes. These rules and
-changes are not deployed. Production remains schema 49 as recorded below.
+Production main was fast-forwarded from `cbd88ab` to `9f980f5` after explicit
+user authorization, publishing schema-50 field merging, six-month agent pairing
+and the Plan & Actuals / Projections line trends together. Matching Firestore
+rules compiled and were released to `ftrack-f7c0b` before the app. GitHub Pages
+run `50751730447` succeeded. All 14 checked live HTML, JS and CSS files matched
+the tested source by SHA-256, including the schema, merge/storage/coordinator,
+agent/helper and chart files. No financial records or authentication users were
+read or edited by the deployment. Production now uses schema 50.
 
-### Field-level synchronization (schema 50, pending promotion)
+Hard-refresh all open FTrack tabs and apply the normal upgrade review if
+prompted. Restart the local MCP helper and pair once with the updated app to
+activate six-month remembered pairing; the deployment did not interrupt or kill
+existing local helper processes.
+
+### Field-level synchronization (schema 50, published)
 
 The browser and agent use the same transaction queue and workspace Web Lock.
 Every committed financial change records a timestamp for its changed field,
@@ -85,8 +95,8 @@ browser suite passed 184 tests, and the final focused cloud/agent/payment/recove
 run passed 8 tests. Build smoke and workflow QC passed. The mobile visual baseline
 was inspected and updated because navigation no longer shows a false pending-sync
 dot. Cloud tests replace Firebase with an isolated synthetic adapter; no live
-financial data was read or written. The schema-50 rules remain source-only until
-an authorized release publishes them before the application.
+financial data was read or written in testing. The schema-50 rules were then
+published before the application in the authorized release recorded above.
 
 ### Previous production publication (schema 49)
 
